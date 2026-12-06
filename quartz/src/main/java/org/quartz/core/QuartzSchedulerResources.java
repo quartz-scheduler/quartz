@@ -541,8 +541,20 @@ public class QuartzSchedulerResources {
      */
     public static String generateJMXObjectName(String schedName, String schedInstId) {
         return "quartz:type=QuartzScheduler" + ",name="
-            + schedName.replaceAll(":|=|\n", ".")
-            + ",instance=" + schedInstId;
+            + sanitizeJMXObjectNameValue(schedName)
+            + ",instance=" + sanitizeJMXObjectNameValue(schedInstId);
+    }
+
+    /**
+     * Replace the characters that are significant in a JMX
+     * {@link javax.management.ObjectName} - the key/value separators, the quote
+     * character and the wildcard characters - so that a scheduler name or instance
+     * id cannot inject extra key properties into the object name, turn it into a
+     * property pattern, or make it unparseable. Values without such characters are
+     * returned unchanged.
+     */
+    private static String sanitizeJMXObjectNameValue(String value) {
+        return (value == null) ? value : value.replaceAll("[,=:*?\"\r\n]", ".");
     }
 
     public long getBatchTimeWindow() {
