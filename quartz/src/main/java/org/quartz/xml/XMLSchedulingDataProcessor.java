@@ -47,6 +47,10 @@ import javax.xml.namespace.NamespaceContext;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.Source;
+import javax.xml.transform.sax.SAXSource;
+import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.SchemaFactory;
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathException;
@@ -166,12 +170,21 @@ public class XMLSchedulingDataProcessor implements ErrorHandler {
         DocumentBuilderFactory docBuilderFactory = DocumentBuilderFactory.newInstance();
 
         docBuilderFactory.setNamespaceAware(true);
-        docBuilderFactory.setValidating(true);
-        
-        docBuilderFactory.setAttribute("http://java.sun.com/xml/jaxp/properties/schemaLanguage", "http://www.w3.org/2001/XMLSchema");
-        
-        docBuilderFactory.setAttribute("http://java.sun.com/xml/jaxp/properties/schemaSource", resolveSchemaSource());
-        
+
+        // Validate against a pre-compiled Schema rather than the JAXP schemaSource attribute: with a
+        // Schema installed the validator uses only that grammar and ignores xsi:schemaLocation hints,
+        // so a document cannot make the parser load schemas from other locations.
+        Object schemaSource = resolveSchemaSource();
+        Source schema = (schemaSource instanceof InputSource)
+                ? new SAXSource((InputSource) schemaSource)
+                : new StreamSource(schemaSource.toString());
+        try {
+            docBuilderFactory.setSchema(SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI).newSchema(schema));
+        } catch (SAXException e) {
+            throw (ParserConfigurationException) new ParserConfigurationException(
+                    "Unable to load the job scheduling data schema: " + e.getMessage()).initCause(e);
+        }
+
         docBuilderFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         docBuilderFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
         docBuilderFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);

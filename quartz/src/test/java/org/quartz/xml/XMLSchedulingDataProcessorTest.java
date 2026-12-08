@@ -9,17 +9,23 @@ import static org.quartz.JobBuilder.newJob;
 import static org.quartz.SimpleScheduleBuilder.repeatHourlyForever;
 import static org.quartz.TriggerBuilder.newTrigger;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.sun.net.httpserver.HttpServer;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.quartz.CronScheduleBuilder;
@@ -399,6 +405,51 @@ public class XMLSchedulingDataProcessorTest  {
 		} catch (SAXParseException e) {
 			assertTrue(e.getMessage().toLowerCase().contains("doctype"));
 		} finally {
+			if (scheduler != null)
+				scheduler.shutdown();
+		}
+	}
+
+	@Test
+	void testXmlParserDoesNotLoadExternalSchemas() throws Exception {
+		// A schemaLocation hint for a namespace other than the Quartz one must not make the
+		// parser go to the network: the only schema the processor validates against is the
+		// one packaged in the jar.
+		AtomicInteger requests = new AtomicInteger();
+		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		server.createContext("/", exchange -> {
+			requests.incrementAndGet();
+			exchange.sendResponseHeaders(404, -1);
+			exchange.close();
+		});
+		server.start();
+		String schemaUrl = "http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort() + "/other.xsd";
+
+		String xml = "<?xml version='1.0' encoding='utf-8'?>"
+				+ "<job-scheduling-data version='2.0' xmlns='" + XMLSchedulingDataProcessor.QUARTZ_NS + "'"
+				+ " xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'"
+				+ " xmlns:o='urn:other'"
+				+ " xsi:schemaLocation='urn:other " + schemaUrl + "'>"
+				+ "<o:x/>"
+				+ "</job-scheduling-data>";
+
+		Scheduler scheduler = null;
+		try {
+			StdSchedulerFactory factory = new StdSchedulerFactory("org/quartz/xml/quartz-test.properties");
+			scheduler = factory.getScheduler();
+			ClassLoadHelper clhelper = new CascadingClassLoadHelper();
+			clhelper.initialize();
+			XMLSchedulingDataProcessor processor = new XMLSchedulingDataProcessor(clhelper);
+			try {
+				processor.processStreamAndScheduleJobs(
+						new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "test", scheduler);
+				fail("Expected the document to be rejected by schema validation");
+			} catch (ValidationException expected) {
+				// the foreign element is not allowed by the Quartz schema
+			}
+			assertEquals(0, requests.get(), "parser fetched an external schema");
+		} finally {
+			server.stop(0);
 			if (scheduler != null)
 				scheduler.shutdown();
 		}
