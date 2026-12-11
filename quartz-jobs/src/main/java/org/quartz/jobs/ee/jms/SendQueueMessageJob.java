@@ -30,6 +30,7 @@ import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.jobs.ee.JndiHelper;
 
 /**
 * <p>
@@ -85,8 +86,8 @@ public final class SendQueueMessageJob implements Job {
 
             final Context namingCtx = JmsHelper.getInitialContext(dataMap);
 
-            final QueueConnectionFactory connFactory = (QueueConnectionFactory) namingCtx
-                    .lookup(dataMap
+            final QueueConnectionFactory connFactory = (QueueConnectionFactory) JndiHelper
+                    .lookup(namingCtx, dataMap
                             .getString(JmsHelper.JMS_CONNECTION_FACTORY_JNDI));
 
             if (!JmsHelper.isDestinationSecure(dataMap)) {
@@ -106,7 +107,7 @@ public final class SendQueueMessageJob implements Job {
 
             sess = conn.createQueueSession(useTransactions, ackMode);
 
-            final Queue queue = (Queue) namingCtx.lookup(dataMap
+            final Queue queue = (Queue) JndiHelper.lookup(namingCtx, dataMap
                     .getString(JmsHelper.JMS_DESTINATION_JNDI));
 
             sender = sess.createSender(queue);

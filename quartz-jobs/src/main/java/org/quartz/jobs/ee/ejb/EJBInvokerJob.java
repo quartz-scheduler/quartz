@@ -35,6 +35,7 @@ import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.jobs.ee.JndiHelper;
 
 /**
  * <p>
@@ -152,7 +153,7 @@ public class EJBInvokerJob implements Job {
             
             // locate home interface
             try {
-                value = jndiContext.lookup(ejb);
+                value = JndiHelper.lookup(jndiContext, ejb);
             } catch (NamingException ne) {
                 throw new JobExecutionException(ne);
             } 
