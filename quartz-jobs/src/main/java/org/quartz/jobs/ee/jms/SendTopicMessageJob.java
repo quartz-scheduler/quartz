@@ -30,6 +30,7 @@ import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.jobs.ee.JndiHelper;
 
 /**
  * <p>
@@ -91,8 +92,8 @@ public final class SendTopicMessageJob implements Job {
 
             final Context namingCtx = JmsHelper.getInitialContext(dataMap);
 
-            final TopicConnectionFactory connFactory = (TopicConnectionFactory) namingCtx
-                    .lookup(dataMap
+            final TopicConnectionFactory connFactory = (TopicConnectionFactory) JndiHelper
+                    .lookup(namingCtx, dataMap
                             .getString(JmsHelper.JMS_CONNECTION_FACTORY_JNDI));
 
             if (!JmsHelper.isDestinationSecure(dataMap)) {
@@ -112,7 +113,7 @@ public final class SendTopicMessageJob implements Job {
 
             sess = conn.createTopicSession(useTransaction, ackMode);
 
-            final Topic topic = (Topic) namingCtx.lookup(dataMap
+            final Topic topic = (Topic) JndiHelper.lookup(namingCtx, dataMap
                     .getString(JmsHelper.JMS_DESTINATION_JNDI));
 
             publisher = sess.createPublisher(topic);
