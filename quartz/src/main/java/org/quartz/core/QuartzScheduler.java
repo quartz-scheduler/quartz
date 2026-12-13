@@ -950,7 +950,12 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
         
         List<? extends Trigger> triggers = getTriggersOfJob(jobKey);
         for (Trigger trigger : triggers) {
-            if (!unscheduleJob(trigger.getKey())) {
+            // A trigger that fired and completed after it was listed above
+            // has already been removed by the job store, so unscheduleJob
+            // returns false even though the trigger is gone - which is
+            // exactly what deleteJob wants. Only report a failure if the
+            // trigger still exists.
+            if (!unscheduleJob(trigger.getKey()) && checkExists(trigger.getKey())) {
                 StringBuilder sb = new StringBuilder().append(
                         "Unable to unschedule trigger [").append(
                         trigger.getKey()).append("] while deleting job [")
