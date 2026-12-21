@@ -16,8 +16,13 @@
  */
 package org.quartz.impl.calendar;
 
+import java.text.ParseException;
+import java.util.Date;
+import java.util.TimeZone;
+
 import org.junit.jupiter.api.Test;
 import org.quartz.SerializationTestSupport;
+import org.quartz.impl.triggers.CronTriggerImpl;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,6 +51,65 @@ public class DailyCalendarTest extends SerializationTestSupport {
         assertTrue(dailyCalendar.toString().indexOf("inverted: false") > 0);
     }
     
+    @Test
+    void testStartAndEndOfDayAreIncluded() {
+        TimeZone tz = TimeZone.getTimeZone("UTC");
+        DailyCalendar dailyCalendar = new DailyCalendar("8:00", "17:00");
+        dailyCalendar.setTimeZone(tz);
+
+        java.util.Calendar cal = java.util.Calendar.getInstance(tz);
+        cal.clear();
+        cal.set(2024, java.util.Calendar.MARCH, 15, 0, 0, 0);
+        long startOfDay = cal.getTimeInMillis();
+        long endOfDay = startOfDay + 24L * 60 * 60 * 1000 - 1;
+
+        assertTrue(dailyCalendar.isTimeIncluded(startOfDay), "00:00:00.000 is outside the excluded range");
+        assertTrue(dailyCalendar.isTimeIncluded(endOfDay), "23:59:59.999 is outside the excluded range");
+        assertEquals(endOfDay, dailyCalendar.getNextIncludedTime(endOfDay - 1));
+        assertEquals(startOfDay, dailyCalendar.getNextIncludedTime(startOfDay - 1));
+    }
+
+    @Test
+    void testRangeTouchingStartAndEndOfDayStaysExcluded() {
+        TimeZone tz = TimeZone.getTimeZone("UTC");
+        java.util.Calendar cal = java.util.Calendar.getInstance(tz);
+        cal.clear();
+        cal.set(2024, java.util.Calendar.MARCH, 15, 0, 0, 0);
+        long startOfDay = cal.getTimeInMillis();
+        long endOfDay = startOfDay + 24L * 60 * 60 * 1000 - 1;
+
+        DailyCalendar morning = new DailyCalendar("0:00", "8:00");
+        morning.setTimeZone(tz);
+        assertFalse(morning.isTimeIncluded(startOfDay));
+        assertTrue(morning.isTimeIncluded(endOfDay));
+
+        DailyCalendar evening = new DailyCalendar("17:00", "23:59:59:999");
+        evening.setTimeZone(tz);
+        assertTrue(evening.isTimeIncluded(startOfDay));
+        assertFalse(evening.isTimeIncluded(endOfDay));
+    }
+
+    @Test
+    void testMidnightCronTriggerFiresWithDailyCalendar() throws ParseException {
+        TimeZone tz = TimeZone.getTimeZone("UTC");
+        DailyCalendar dailyCalendar = new DailyCalendar("8:00", "17:00");
+        dailyCalendar.setTimeZone(tz);
+
+        java.util.Calendar cal = java.util.Calendar.getInstance(tz);
+        cal.clear();
+        cal.set(2024, java.util.Calendar.MARCH, 15, 12, 0, 0);
+
+        CronTriggerImpl trigger = new CronTriggerImpl();
+        trigger.setName("midnight");
+        trigger.setCronExpression("0 0 0 * * ?");
+        trigger.setTimeZone(tz);
+        trigger.setStartTime(cal.getTime());
+
+        cal.set(2024, java.util.Calendar.MARCH, 16, 0, 0, 0);
+        Date firstFireTime = trigger.computeFirstFireTime(dailyCalendar);
+        assertEquals(cal.getTime(), firstFireTime);
+    }
+
     /**
      * Get the object to serialize when generating serialized file for future
      * tests, and against which to validate deserialized object.
