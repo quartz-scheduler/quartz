@@ -19,6 +19,7 @@
 
 package org.quartz.core;
 
+import java.io.ObjectInputFilter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,6 +68,8 @@ public class QuartzSchedulerResources {
     private int rmiRegistryPort = 1099;
 
     private int rmiServerPort = -1;
+
+    private ObjectInputFilter rmiObjectInputFilter;
 
     private String rmiCreateRegistryStrategy = CREATE_REGISTRY_NEVER;
 
@@ -249,6 +252,27 @@ public class QuartzSchedulerResources {
      */
     public void setRMIServerPort(int port) {
         this.rmiServerPort = port;
+    }
+
+    /**
+     * <p>
+     * Get the filter that is applied to the arguments of incoming RMI calls,
+     * or <code>null</code> if they are not filtered.
+     * </p>
+     */
+    public ObjectInputFilter getRMIObjectInputFilter() {
+        return rmiObjectInputFilter;
+    }
+
+    /**
+     * <p>
+     * Set the filter (JEP 290) that is applied to the arguments of incoming
+     * RMI calls, before they are deserialized. <code>null</code>, the default,
+     * means that they are not filtered.
+     * </p>
+     */
+    public void setRMIObjectInputFilter(ObjectInputFilter filter) {
+        this.rmiObjectInputFilter = filter;
     }
     
     /**
