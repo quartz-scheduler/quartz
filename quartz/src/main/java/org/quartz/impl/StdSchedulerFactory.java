@@ -63,6 +63,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ObjectInputFilter;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.security.AccessControlException;
@@ -169,6 +170,8 @@ public class StdSchedulerFactory implements SchedulerFactory {
     public static final String PROP_SCHED_RMI_CREATE_REGISTRY = "org.quartz.scheduler.rmi.createRegistry";
 
     public static final String PROP_SCHED_RMI_BIND_NAME = "org.quartz.scheduler.rmi.bindName";
+
+    public static final String PROP_SCHED_RMI_OBJECT_INPUT_FILTER = "org.quartz.scheduler.rmi.objectInputFilter";
 
     public static final String PROP_SCHED_WRAP_JOB_IN_USER_TX = "org.quartz.scheduler.wrapJobExecutionInUserTransaction";
 
@@ -716,6 +719,7 @@ public class StdSchedulerFactory implements SchedulerFactory {
                 PROP_SCHED_RMI_CREATE_REGISTRY,
                 QuartzSchedulerResources.CREATE_REGISTRY_NEVER);
         String rmiBindName = cfg.getStringProperty(PROP_SCHED_RMI_BIND_NAME);
+        String rmiObjectInputFilter = cfg.getStringProperty(PROP_SCHED_RMI_OBJECT_INPUT_FILTER);
 
         if (jmxProxy && rmiProxy) {
             throw new SchedulerConfigException("Cannot proxy both RMI and JMX.");
@@ -1322,6 +1326,9 @@ public class StdSchedulerFactory implements SchedulerFactory {
                 rsrcs.setRMIServerPort(rmiServerPort);
                 rsrcs.setRMICreateRegistryStrategy(rmiCreateRegistry);
                 rsrcs.setRMIBindName(rmiBindName);
+                if (rmiObjectInputFilter != null) {
+                    rsrcs.setRMIObjectInputFilter(ObjectInputFilter.Config.createFilter(rmiObjectInputFilter));
+                }
             }
     
             SchedulerDetailsSetter.setDetails(tp, schedName, schedInstId);

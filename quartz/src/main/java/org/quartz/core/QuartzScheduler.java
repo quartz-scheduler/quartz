@@ -365,10 +365,10 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
 
         if(resources.getRMIServerPort() > 0) {
             exportable = (RemotableQuartzScheduler) UnicastRemoteObject
-                .exportObject(this, resources.getRMIServerPort());
+                .exportObject(this, resources.getRMIServerPort(), resources.getRMIObjectInputFilter());
         } else {
             exportable = (RemotableQuartzScheduler) UnicastRemoteObject
-                .exportObject(this, 1099);
+                .exportObject(this, 1099, resources.getRMIObjectInputFilter());
         }
 
         Registry registry;
