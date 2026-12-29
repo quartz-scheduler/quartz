@@ -27,7 +27,7 @@ dependencies {
     compileOnly "jboss:jboss-jmx:$jbossVersion"
     compileOnly "org.apache.geronimo.specs:geronimo-commonj_1.1_spec:$commonjVersion"
 
-    implementation 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.5'
+    implementation 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.6'
 
     compileOnly 'jakarta.transaction:jakarta.transaction-api:2.0.1'
     testImplementation 'jakarta.transaction:jakarta.transaction-api:2.0.1'
@@ -36,19 +36,19 @@ dependencies {
     testImplementation "org.apache.derby:derby:$derbyVersion"
     testImplementation "org.apache.derby:derbyclient:$derbyVersion"
     testImplementation "org.apache.derby:derbynet:$derbyVersion"
-    testImplementation 'asm:asm:3.3.1'
+    testImplementation 'org.ow2.asm:asm:9.11.1'
     testImplementation 'org.hamcrest:hamcrest:3.0'
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation 'org.junit.jupiter:junit-jupiter-engine'
     testImplementation 'org.junit.jupiter:junit-jupiter-params'
-    testImplementation 'org.mockito:mockito-core:5.14.2'
+    testImplementation 'org.mockito:mockito-core:5.25.0'
     testImplementation(platform("org.testcontainers:testcontainers-bom:$testcontainersVersion"))
     testImplementation "org.testcontainers:testcontainers-mssqlserver"
     testImplementation "org.testcontainers:testcontainers-mariadb"
     testImplementation "org.testcontainers:testcontainers-postgresql"
-    testImplementation 'com.microsoft.sqlserver:mssql-jdbc:13.6.0.jre11'
-    testImplementation 'org.mariadb.jdbc:mariadb-java-client:3.5.10'
-    testImplementation 'org.postgresql:postgresql:42.7.13'
+    testImplementation 'com.microsoft.sqlserver:mssql-jdbc:13.6.3.jre11'
+    testImplementation 'org.mariadb.jdbc:mariadb-java-client:3.5.11'
+    testImplementation 'org.postgresql:postgresql:42.7.15'
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
 }
 
