@@ -42,9 +42,10 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter-engine'
     testImplementation 'org.junit.jupiter:junit-jupiter-params'
     testImplementation 'org.mockito:mockito-core:5.14.2'
-    testImplementation "org.testcontainers:mssqlserver:$testcontainersVersion"
-    testImplementation "org.testcontainers:mariadb:$testcontainersVersion"
-    testImplementation "org.testcontainers:postgresql:$testcontainersVersion"
+    testImplementation(platform("org.testcontainers:testcontainers-bom:$testcontainersVersion"))
+    testImplementation "org.testcontainers:testcontainers-mssqlserver"
+    testImplementation "org.testcontainers:testcontainers-mariadb"
+    testImplementation "org.testcontainers:testcontainers-postgresql"
     testImplementation 'com.microsoft.sqlserver:mssql-jdbc:13.6.0.jre11'
     testImplementation 'org.mariadb.jdbc:mariadb-java-client:3.5.10'
     testImplementation 'org.postgresql:postgresql:42.7.13'
