@@ -924,12 +924,20 @@ public final class CronExpression implements Serializable, Cloneable {
         buf.append(lastDayOfWeek);
         buf.append("\n");
         buf.append("NthDayOfWeek: ");
-        if (nthDaysOfWeek.size() == 1 && nthDaysOfWeek.values().iterator().next().size() == 1) {
-            buf.append(nthDayOfWeek);
-        } else if (nthDaysOfWeek.isEmpty()) {
+        if (nthDaysOfWeek.isEmpty()
+                || (nthDaysOfWeek.size() == 1 && nthDaysOfWeek.values().iterator().next().size() == 1)) {
             buf.append(nthDayOfWeek);
         } else {
-            buf.append(nthDaysOfWeek);
+            boolean first = true;
+            for (Map.Entry<Integer, TreeSet<Integer>> entry : nthDaysOfWeek.entrySet()) {
+                for (Integer nthDay : entry.getValue()) {
+                    if (!first) {
+                        buf.append(',');
+                    }
+                    buf.append(entry.getKey()).append('#').append(nthDay);
+                    first = false;
+                }
+            }
         }
         buf.append("\n");
         buf.append("years: ");
