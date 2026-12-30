@@ -19,6 +19,10 @@
 
 package org.quartz.impl.triggers;
 
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.TimeZone;
@@ -47,14 +51,12 @@ import org.quartz.TriggerUtils;
  * because months are not a fixed number of seconds) or {@link CronTrigger} (e.g. because
  * "every 5 months" is not an even divisor of 12).</p>
  * 
- * <p>If you use an interval unit of <code>MONTH</code> then care should be taken when setting
- * a <code>startTime</code> value that is on a day near the end of the month.  For example,
- * if you choose a start time that occurs on January 31st, and have a trigger with unit
- * <code>MONTH</code> and interval <code>1</code>, then the next fire time will be February 28th, 
- * and the next time after that will be March 28th - and essentially each subsequent firing will 
- * occur on the 28th of the month, even if a 31st day exists.  If you want a trigger that always
- * fires on the last day of the month - regardless of the number of days in the month, 
- * you should use <code>CronTrigger</code>.</p> 
+ * <p>If you use an interval unit of <code>MONTH</code>, each fire time is calculated
+ * relative to the original <code>startTime</code>. For example, if you choose a start time
+ * on January 31st with unit <code>MONTH</code> and interval <code>1</code>, the trigger will
+ * fire on February 28th (or February 29th in a leap year), then March 31st, April 30th,
+ * and so on, using the last day of shorter months. Similarly, a yearly trigger starting on
+ * February 29th will fire on February 28th in non-leap years and February 29th in leap years.</p>
  * 
  * @see Trigger
  * @see CronTrigger
@@ -688,6 +690,182 @@ public class CalendarIntervalTriggerImpl extends AbstractTrigger<CalendarInterva
         if (complete) {
             return null;
         }
+        if (afterTime == null) {
+            afterTime = new Date();
+        }
+
+        ZoneId zoneId = resolveZoneId();
+        if (zoneId == null) {
+            return getFireTimeAfterLegacy(afterTime, ignoreEndTime);
+        }
+
+        long startMillis = getStartTime().getTime();
+        long afterMillis = afterTime.getTime();
+        long endMillis = (getEndTime() == null) ? Long.MAX_VALUE : getEndTime().getTime();
+
+        if (!ignoreEndTime && (endMillis <= afterMillis)) {
+            return null;
+        }
+
+        if (afterMillis < startMillis) {
+            return new Date(startMillis);
+        }
+
+        ChronoUnit unit = getChronoUnit();
+        long repeatInterval = getRepeatInterval();
+        ZonedDateTime start = ZonedDateTime.ofInstant(getStartTime().toInstant(), zoneId);
+        ZonedDateTime after = ZonedDateTime.ofInstant(afterTime.toInstant(), zoneId);
+        long index = estimateIndex(start, after, unit, repeatInterval);
+
+        while (true) {
+            ZonedDateTime raw = rawFireTimeAtIndex(start, unit, index);
+            if (raw == null || raw.getYear() >= YEAR_TO_GIVEUP_SCHEDULING_AT) {
+                return null;
+            }
+            ZonedDateTime candidate = adjustFireTimeForDaylightSavings(raw, start, unit);
+            if (candidate == null) {
+                index++;
+                continue;
+            }
+            if (candidate.getYear() >= YEAR_TO_GIVEUP_SCHEDULING_AT) {
+                return null;
+            }
+            if (candidate.isAfter(after)) {
+                if (!ignoreEndTime && endMillis <= candidate.toInstant().toEpochMilli()) {
+                    return null;
+                }
+                return Date.from(candidate.toInstant());
+            }
+            index++;
+        }
+    }
+
+    private ZoneId resolveZoneId() {
+        TimeZone tz = timeZone != null ? timeZone : TimeZone.getDefault();
+        try {
+            return tz.toZoneId();
+        } catch (DateTimeException e) {
+            // Custom TimeZone implementations (for example SimpleTimeZone with an
+            // arbitrary ID) cannot always be converted to a java.time ZoneId.
+            return null;
+        }
+    }
+
+    private ChronoUnit getChronoUnit() {
+        switch (getRepeatIntervalUnit()) {
+            case MILLISECOND:
+                return ChronoUnit.MILLIS;
+            case SECOND:
+                return ChronoUnit.SECONDS;
+            case MINUTE:
+                return ChronoUnit.MINUTES;
+            case HOUR:
+                return ChronoUnit.HOURS;
+            case DAY:
+                return ChronoUnit.DAYS;
+            case WEEK:
+                return ChronoUnit.WEEKS;
+            case MONTH:
+                return ChronoUnit.MONTHS;
+            case YEAR:
+                return ChronoUnit.YEARS;
+            default:
+                throw new IllegalStateException("Unknown repeat interval unit: " + getRepeatIntervalUnit());
+        }
+    }
+
+    private int getCalendarField() {
+        switch (getRepeatIntervalUnit()) {
+            case MILLISECOND:
+                return Calendar.MILLISECOND;
+            case SECOND:
+                return Calendar.SECOND;
+            case MINUTE:
+                return Calendar.MINUTE;
+            case HOUR:
+                return Calendar.HOUR_OF_DAY;
+            case DAY:
+                return Calendar.DAY_OF_YEAR;
+            case WEEK:
+                return Calendar.WEEK_OF_YEAR;
+            case MONTH:
+                return Calendar.MONTH;
+            case YEAR:
+                return Calendar.YEAR;
+            default:
+                throw new IllegalStateException("Unknown repeat interval unit: " + getRepeatIntervalUnit());
+        }
+    }
+
+    private ZonedDateTime rawFireTimeAtIndex(ZonedDateTime start, ChronoUnit unit, long index) {
+        if (index < 0L) {
+            return null;
+        }
+        long amount;
+        try {
+            amount = Math.multiplyExact(index, (long) getRepeatInterval());
+        } catch (ArithmeticException e) {
+            return null;
+        }
+        try {
+            return start.plus(amount, unit);
+        } catch (DateTimeException | ArithmeticException e) {
+            return null;
+        }
+    }
+
+    private ZonedDateTime adjustFireTimeForDaylightSavings(ZonedDateTime fireTime, ZonedDateTime start, ChronoUnit unit) {
+        if (unit.compareTo(ChronoUnit.DAYS) < 0 || !isPreserveHourOfDayAcrossDaylightSavings()) {
+            return fireTime;
+        }
+        int startHour = start.getHour();
+        if (fireTime.getHour() == startHour) {
+            return fireTime;
+        }
+        ZonedDateTime adjusted;
+        try {
+            adjusted = fireTime.withHour(startHour);
+        } catch (DateTimeException e) {
+            adjusted = fireTime;
+        }
+        if (adjusted.getHour() == startHour) {
+            return adjusted;
+        }
+        return isSkipDayIfHourDoesNotExist() ? null : fireTime;
+    }
+
+    private long estimateIndex(ZonedDateTime start, ZonedDateTime target, ChronoUnit unit, long repeatInterval) {
+        long units;
+        try {
+            units = unit.between(start, target);
+        } catch (DateTimeException | ArithmeticException e) {
+            return 0L;
+        }
+        if (units <= 0L) {
+            return 0L;
+        }
+        long index = units / repeatInterval;
+        return index > 0L ? index - 1L : 0L;
+    }
+
+    private long estimateUpperIndex(ZonedDateTime start, ZonedDateTime limit, ChronoUnit unit, long repeatInterval) {
+        long units;
+        try {
+            units = unit.between(start, limit);
+        } catch (DateTimeException | ArithmeticException e) {
+            return 0L;
+        }
+        if (units <= 0L) {
+            return 0L;
+        }
+        long index = units / repeatInterval;
+        return index > Long.MAX_VALUE - 2L ? Long.MAX_VALUE : index + 2L;
+    }
+
+    private Date getFireTimeAfterLegacy(Date afterTime, boolean ignoreEndTime) {
+        if (complete) {
+            return null;
+        }
 
         // increment afterTime by a second, so that we are 
         // comparing against a time after it!
@@ -885,44 +1063,79 @@ public class CalendarIntervalTriggerImpl extends AbstractTrigger<CalendarInterva
             return null;
         }
 
+        ZoneId zoneId = resolveZoneId();
+        if (zoneId == null) {
+            return getFinalFireTimeLegacy();
+        }
+
+        Date startTime = getStartTime();
+        Date endTime = getEndTime();
+        if (startTime == null || endTime.before(startTime)) {
+            return null;
+        }
+
+        ChronoUnit unit = getChronoUnit();
+        long repeatInterval = getRepeatInterval();
+        ZonedDateTime start = ZonedDateTime.ofInstant(startTime.toInstant(), zoneId);
+        ZonedDateTime end = ZonedDateTime.ofInstant(endTime.toInstant(), zoneId);
+        ZonedDateTime giveUpStart = ZonedDateTime.of(YEAR_TO_GIVEUP_SCHEDULING_AT, 1, 1, 0, 0, 0, 0, zoneId);
+        ZonedDateTime limit = end.isAfter(giveUpStart) ? giveUpStart.minusNanos(1) : end;
+        if (limit.isBefore(start)) {
+            return null;
+        }
+
+        long low = 0L;
+        long high = estimateUpperIndex(start, limit, unit, repeatInterval);
+        long best = -1L;
+        while (low <= high) {
+            long mid = low + (high - low) / 2;
+            ZonedDateTime raw = rawFireTimeAtIndex(start, unit, mid);
+            if (raw != null && raw.getYear() < YEAR_TO_GIVEUP_SCHEDULING_AT && !raw.isAfter(limit)) {
+                best = mid;
+                low = mid + 1;
+            } else {
+                high = mid - 1;
+            }
+        }
+
+        for (long index = best; index >= 0L; index--) {
+            ZonedDateTime raw = rawFireTimeAtIndex(start, unit, index);
+            if (raw == null || raw.getYear() >= YEAR_TO_GIVEUP_SCHEDULING_AT) {
+                continue;
+            }
+            ZonedDateTime candidate = adjustFireTimeForDaylightSavings(raw, start, unit);
+            if (candidate == null || candidate.getYear() >= YEAR_TO_GIVEUP_SCHEDULING_AT || candidate.isAfter(end)) {
+                continue;
+            }
+            return Date.from(candidate.toInstant());
+        }
+
+        return null;
+    }
+
+    private Date getFinalFireTimeLegacy() {
         // back up a second from end time
         Date fTime = new Date(getEndTime().getTime() - 1000L);
         // find the next fire time after that
-        fTime = getFireTimeAfter(fTime, true);
-        
+        fTime = getFireTimeAfterLegacy(fTime, true);
+
+        if (fTime == null) {
+            return null;
+        }
+
         // the trigger fires at the end time, that's it!
-        if(fTime.equals(getEndTime()))
+        if (fTime.equals(getEndTime())) {
             return fTime;
-        
+        }
+
         // otherwise we have to back up one interval from the fire time after the end time
-        
         Calendar lTime = Calendar.getInstance();
-        if(timeZone != null)
+        if (timeZone != null) {
             lTime.setTimeZone(timeZone);
+        }
         lTime.setTime(fTime);
         lTime.setLenient(true);
-        
-        if(getRepeatIntervalUnit().equals(IntervalUnit.SECOND)) {
-            lTime.add(java.util.Calendar.SECOND, -1 * getRepeatInterval());
-        }
-        else if(getRepeatIntervalUnit().equals(IntervalUnit.MINUTE)) {
-            lTime.add(java.util.Calendar.MINUTE, -1 * getRepeatInterval());
-        }
-        else if(getRepeatIntervalUnit().equals(IntervalUnit.HOUR)) {
-            lTime.add(java.util.Calendar.HOUR_OF_DAY, -1 * getRepeatInterval());
-        }
-        else if(getRepeatIntervalUnit().equals(IntervalUnit.DAY)) {
-            lTime.add(java.util.Calendar.DAY_OF_YEAR, -1 * getRepeatInterval());
-        }
-        else if(getRepeatIntervalUnit().equals(IntervalUnit.WEEK)) {
-            lTime.add(java.util.Calendar.WEEK_OF_YEAR, -1 * getRepeatInterval());
-        }
-        else if(getRepeatIntervalUnit().equals(IntervalUnit.MONTH)) {
-            lTime.add(java.util.Calendar.MONTH, -1 * getRepeatInterval());
-        }
-        else if(getRepeatIntervalUnit().equals(IntervalUnit.YEAR)) {
-            lTime.add(java.util.Calendar.YEAR, -1 * getRepeatInterval());
-        }
+        lTime.add(getCalendarField(), -1 * getRepeatInterval());
 
         return lTime.getTime();
     }

@@ -24,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 
 import java.text.ParseException;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -446,6 +448,162 @@ public class CalendarIntervalTriggerTest  extends SerializationTestSupport {
         endCalendar.add(Calendar.MINUTE,-3); // back up three more minutes
 
         assertEquals(endCalendar.getTime(), testTime, "Final fire time not computed correctly for minutely interval.");
+    }
+
+    private static Date at(ZoneId zone, int year, int month, int day, int hour, int minute) {
+        return Date.from(ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toInstant());
+    }
+
+    @Test
+    void testDailyIntervalAcrossSpringForwardMissingHour() {
+        ZoneId zone = ZoneId.of("Europe/Amsterdam");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2025, 3, 1, 2, 30), null, IntervalUnit.DAY, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        Date after = at(zone, 2025, 4, 1, 2, 0);
+        assertEquals(at(zone, 2025, 4, 1, 2, 30), trigger.getFireTimeAfter(after));
+    }
+
+    @Test
+    void testDailyIntervalAcrossSpringForward() {
+        ZoneId zone = ZoneId.of("America/New_York");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2026, 3, 7, 2, 30), null, IntervalUnit.DAY, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        assertEquals(List.of(
+                at(zone, 2026, 3, 7, 2, 30),
+                at(zone, 2026, 3, 8, 3, 30),
+                at(zone, 2026, 3, 9, 2, 30)), TriggerUtils.computeFireTimes(trigger, null, 3));
+    }
+
+    @Test
+    void testDailyIntervalAcrossSpringForwardPreserveHourSkipDay() {
+        ZoneId zone = ZoneId.of("America/New_York");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2026, 3, 7, 2, 30), null, IntervalUnit.DAY, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+        trigger.setPreserveHourOfDayAcrossDaylightSavings(true);
+        trigger.setSkipDayIfHourDoesNotExist(true);
+
+        assertEquals(List.of(
+                at(zone, 2026, 3, 7, 2, 30),
+                at(zone, 2026, 3, 9, 2, 30),
+                at(zone, 2026, 3, 10, 2, 30)), TriggerUtils.computeFireTimes(trigger, null, 3));
+    }
+
+    @Test
+    void testDailyIntervalAcrossSpringForwardPreserveHourNoSkip() {
+        ZoneId zone = ZoneId.of("America/New_York");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2026, 3, 7, 2, 30), null, IntervalUnit.DAY, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+        trigger.setPreserveHourOfDayAcrossDaylightSavings(true);
+        trigger.setSkipDayIfHourDoesNotExist(false);
+
+        assertEquals(List.of(
+                at(zone, 2026, 3, 7, 2, 30),
+                at(zone, 2026, 3, 8, 3, 30),
+                at(zone, 2026, 3, 9, 2, 30)), TriggerUtils.computeFireTimes(trigger, null, 3));
+    }
+
+    @Test
+    void testHourlyIntervalAcrossFallBack() {
+        ZoneId zone = ZoneId.of("America/New_York");
+        ZonedDateTime start = ZonedDateTime.of(2026, 11, 1, 0, 30, 0, 0, zone);
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", Date.from(start.toInstant()), null, IntervalUnit.HOUR, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        assertEquals(List.of(
+                Date.from(start.toInstant()),
+                Date.from(start.plusHours(1).toInstant()),
+                Date.from(start.plusHours(2).toInstant()),
+                Date.from(start.plusHours(3).toInstant())), TriggerUtils.computeFireTimes(trigger, null, 4));
+    }
+
+    @Test
+    void testHourlyIntervalAcrossSpringForward() {
+        ZoneId zone = ZoneId.of("America/New_York");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2026, 3, 8, 1, 30), null, IntervalUnit.HOUR, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        assertEquals(List.of(
+                at(zone, 2026, 3, 8, 1, 30),
+                at(zone, 2026, 3, 8, 3, 30),
+                at(zone, 2026, 3, 8, 4, 30),
+                at(zone, 2026, 3, 8, 5, 30)), TriggerUtils.computeFireTimes(trigger, null, 4));
+    }
+
+    @Test
+    void testMonthlyIntervalKeepsStartDayOfMonth() {
+        ZoneId zone = ZoneId.of("UTC");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2024, 1, 31, 9, 0), null, IntervalUnit.MONTH, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        assertEquals(List.of(
+                at(zone, 2024, 1, 31, 9, 0),
+                at(zone, 2024, 2, 29, 9, 0),
+                at(zone, 2024, 3, 31, 9, 0),
+                at(zone, 2024, 4, 30, 9, 0),
+                at(zone, 2024, 5, 31, 9, 0)), TriggerUtils.computeFireTimes(trigger, null, 5));
+    }
+
+    @Test
+    void testYearlyIntervalKeepsLeapDay() {
+        ZoneId zone = ZoneId.of("UTC");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2024, 2, 29, 9, 0), null, IntervalUnit.YEAR, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        assertEquals(List.of(
+                at(zone, 2024, 2, 29, 9, 0),
+                at(zone, 2025, 2, 28, 9, 0),
+                at(zone, 2026, 2, 28, 9, 0),
+                at(zone, 2027, 2, 28, 9, 0),
+                at(zone, 2028, 2, 29, 9, 0)), TriggerUtils.computeFireTimes(trigger, null, 5));
+    }
+
+    @Test
+    void testFinalFireTimeForMonthEndSchedule() {
+        ZoneId zone = ZoneId.of("UTC");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2024, 1, 31, 9, 0), at(zone, 2024, 4, 29, 10, 0), IntervalUnit.MONTH, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        assertEquals(at(zone, 2024, 3, 31, 9, 0), trigger.getFinalFireTime());
+    }
+
+    @Test
+    void testFinalFireTimeForFarFutureEnd() {
+        ZoneId zone = ZoneId.of("UTC");
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", at(zone, 2024, 1, 1, 0, 0), at(zone, 2200, 1, 1, 0, 0), IntervalUnit.DAY, 1);
+        trigger.setTimeZone(TimeZone.getTimeZone(zone));
+
+        Date finalFireTime = trigger.getFinalFireTime();
+        assertNotNull(finalFireTime);
+        assertTrue(finalFireTime.toInstant().atZone(zone).getYear() < ZonedDateTime.now(zone).getYear() + 101);
+    }
+
+    @Test
+    void testCustomTimeZone() {
+        TimeZone custom = new java.util.SimpleTimeZone(7200000, "CustomQuartzTestZone");
+        Calendar startCalendar = Calendar.getInstance(custom);
+        startCalendar.clear();
+        startCalendar.set(2024, Calendar.JANUARY, 1, 9, 0, 0);
+        Date start = startCalendar.getTime();
+        startCalendar.add(Calendar.DAY_OF_MONTH, 1);
+        Date expected = startCalendar.getTime();
+
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "test", start, null, IntervalUnit.DAY, 1);
+        trigger.setTimeZone(custom);
+
+        assertEquals(expected, trigger.getFireTimeAfter(start));
     }
 
     @Test
