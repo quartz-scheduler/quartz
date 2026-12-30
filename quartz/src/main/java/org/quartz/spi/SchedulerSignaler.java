@@ -65,7 +65,15 @@ public interface SchedulerSignaler {
      * Notify all registered <code>{@link org.quartz.ClusterListener}</code>s that a
      * cluster node has failed.
      *
-     * <p>Does nothing by default.</p>
+     * <p>This method is called after failed-node recovery has been committed and
+     * database locks have been released. The default implementation does nothing
+     * to preserve binary compatibility with third-party implementations; custom
+     * signaler implementations must override this method if cluster listeners
+     * should receive notifications.</p>
+     *
+     * <p>Listener callbacks are dispatched synchronously from this method and
+     * must be very short-running and non-blocking; see
+     * {@link org.quartz.ClusterListener} for details.</p>
      *
      * @param failedInstanceId the scheduler instance ID of the failed cluster node
      */

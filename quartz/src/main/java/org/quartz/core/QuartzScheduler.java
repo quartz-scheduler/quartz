@@ -1832,6 +1832,21 @@ J     *
         }
     }
 
+    /**
+     * <p>
+     * Notify all registered <code>{@link ClusterListener}</code>s that a cluster
+     * node has failed. This is called by the job store after failed-node recovery
+     * has been committed and database locks have been released.
+     * </p>
+     *
+     * <p>
+     * Listener callbacks are invoked synchronously on the calling thread and must
+     * be very short-running and non-blocking; see {@link ClusterListener} for
+     * details.
+     * </p>
+     *
+     * @param failedInstanceId the scheduler instance ID of the failed cluster node
+     */
     public void notifyClusterListenersNodeFailed(String failedInstanceId) {
         // build a list of all cluster listeners that are to be notified...
         List<ClusterListener> clusterListeners = buildClusterListenerList();

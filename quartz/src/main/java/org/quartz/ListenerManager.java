@@ -25,13 +25,21 @@ import java.util.List;
  * available from Quartz. The <code>{@link JobListener}</code> interface
  * provides notifications of <code>Job</code> executions. The 
  * <code>{@link TriggerListener}</code> interface provides notifications of 
- * <code>Trigger</code> firings. The <code>{@link SchedulerListener}</code> 
- * interface provides notifications of <code>Scheduler</code> events and 
- * errors.  Listeners can be associated with local schedulers through the 
- * {@link ListenerManager} interface.  
- * 
+ * <code>Trigger</code> firings. The <code>{@link SchedulerListener}</code>
+ * interface provides notifications of <code>Scheduler</code> events and
+ * errors. The <code>{@link ClusterListener}</code> interface provides
+ * notifications when a node in a clustered scheduler is detected as failed or
+ * orphaned. Listeners can be associated with local schedulers through the
+ * {@link ListenerManager} interface.
+ *
  * <p>Listener registration order is preserved, and hence notification of listeners
  * will be in the order in which they were registered.</p>
+ *
+ * <p>Cluster listener notifications are delivered synchronously on the cluster
+ * manager thread, so cluster listeners must be very short-running and
+ * non-blocking. Cluster listeners are only supported by clustered job stores
+ * based on {@link org.quartz.impl.jdbcjobstore.JobStoreSupport}; see
+ * {@link ClusterListener} for details.</p>
  * 
  * @author jhouse
  * @since 2.0 - previously listeners were managed directly on the Scheduler interface.
@@ -277,6 +285,15 @@ public interface ListenerManager {
 
     /**
      * Add the given <code>{@link ClusterListener}</code> to the <code>Scheduler</code>.
+     *
+     * <p>The listener name must be non-null and non-empty. If a cluster listener
+     * with the same name is already registered, it is replaced.</p>
+     *
+     * <p>Cluster listener notifications are delivered synchronously on the
+     * cluster manager thread, so listeners must be very short-running and
+     * non-blocking. Cluster listeners are only supported by clustered job stores
+     * based on {@link org.quartz.impl.jdbcjobstore.JobStoreSupport}; see
+     * {@link ClusterListener} for details.</p>
      *
      * @throws UnsupportedOperationException if cluster listeners are not supported
      * @see ClusterListener
