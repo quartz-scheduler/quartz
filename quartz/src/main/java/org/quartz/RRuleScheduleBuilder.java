@@ -84,7 +84,6 @@ public class RRuleScheduleBuilder extends ScheduleBuilder<RRuleTrigger> {
         RRuleTriggerImpl rt = new RRuleTriggerImpl();
 
         rt.setRRuleExpression(rruleExpression);
-        rt.setTimeZone(rruleExpression.getTimeZone());
         rt.setMisfireInstruction(misfireInstruction);
 
         return rt;

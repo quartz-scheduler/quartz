@@ -182,6 +182,50 @@ public class RRuleExpressionTest {
     }
 
     @Test
+    void testGetNextValidTimeAfterWithSubSecondDate() throws Exception {
+        RRuleExpression e = rr("FREQ=DAILY;BYHOUR=10;BYMINUTE=0;BYSECOND=0", d(2026, 1, 5, 0, 0, 0));
+        Date occurrence = d(2026, 1, 5, 10, 0, 0);
+        assertEquals(occurrence, e.getNextValidTimeAfter(occurrence));
+        assertEquals(d(2026, 1, 6, 10, 0, 0), e.getNextValidTimeAfter(new Date(occurrence.getTime() + 500L)));
+        assertEquals(occurrence, e.getNextValidTimeAfter(new Date(occurrence.getTime() - 500L)));
+    }
+
+    @Test
+    void testCustomFixedTimeZoneIsSupportedButCustomDstTimeZoneIsRejected() throws Exception {
+        TimeZone fixed = new java.util.SimpleTimeZone(7_200_000, "CustomFixedRRuleZone");
+        RRuleExpression e = new RRuleExpression("FREQ=DAILY");
+        e.setTimeZone(fixed);
+        e.setStartTime(d(2026, 1, 1, 23, 0, 0));
+        assertEquals(d(2026, 1, 2, 23, 0, 0), e.getTimeAfter(d(2026, 1, 1, 23, 0, 0)));
+
+        TimeZone customDst = new java.util.SimpleTimeZone(3_600_000, "CustomDstRRuleZone",
+                Calendar.MARCH, 8, 0, 3_600_000, Calendar.NOVEMBER, 1, 0, 3_600_000);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> new RRuleExpression("FREQ=DAILY").setTimeZone(customDst));
+        assertTrue(ex.getMessage().contains("daylight saving"));
+    }
+
+    @Test
+    void testExpressionLengthLimit() throws Exception {
+        StringBuilder fullYearDays = new StringBuilder("FREQ=YEARLY;BYYEARDAY=");
+        for (int day = 1; day <= 366; day++) {
+            if (day > 1) {
+                fullYearDays.append(',');
+            }
+            fullYearDays.append(day);
+        }
+        assertTrue(fullYearDays.length() > 512);
+        assertTrue(RRuleExpression.isValidExpression(fullYearDays.toString()));
+
+        StringBuilder tooLong = new StringBuilder("FREQ=DAILY;BYMONTH=");
+        while (tooLong.length() <= RRuleExpression.MAX_EXPRESSION_LENGTH) {
+            tooLong.append("1,");
+        }
+        ParseException ex = assertThrows(ParseException.class, () -> new RRuleExpression(tooLong.toString()));
+        assertTrue(ex.getMessage().contains("maximum length"));
+    }
+
+    @Test
     void testGetNextInvalidTimeAfter() throws Exception {
         RRuleExpression e = rr("FREQ=DAILY;BYHOUR=10;BYMINUTE=0;BYSECOND=0", d(2026, 1, 5, 9, 0, 0));
         // At an occurrence, the next invalid time is one second later.

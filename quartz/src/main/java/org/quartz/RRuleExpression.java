@@ -109,6 +109,11 @@ import java.util.TreeSet;
  * <li>Local times that fall into a daylight-saving gap are shifted forward by
  * the length of the gap; ambiguous local times (in a daylight-saving overlap)
  * resolve to the first occurrence, as RFC&nbsp;5545 &sect;3.3.5 prescribes.</li>
+ * <li>A custom <code>TimeZone</code> with an unknown ID is supported only when
+ * it is a fixed offset (no daylight-saving rules). Custom daylight-saving rules
+ * cannot be represented by <code>java.time.ZoneId</code> and are rejected with
+ * an <code>IllegalArgumentException</code>.</li>
+ * <li>RRULE expressions are limited to 4000 characters.</li>
  * </ul>
  *
  * @see RRuleTrigger
@@ -124,6 +129,9 @@ public final class RRuleExpression implements Serializable, Cloneable {
      * treating the rule as exhausted). Mirrors {@link CronExpression#MAX_YEAR}.
      */
     public static final int MAX_YEAR = Calendar.getInstance().get(Calendar.YEAR) + 100;
+
+    /** Maximum supported RRULE string length (matches QRTZ_RRULE_TRIGGERS.RRULE_EXPRESSION). */
+    public static final int MAX_EXPRESSION_LENGTH = 4000;
 
     /**
      * Safety bound on the number of consecutive empty periods scanned in one
@@ -245,7 +253,13 @@ public final class RRuleExpression implements Serializable, Cloneable {
 
     /** Returns the next date/time <i>at or after</i> the given date that satisfies the rule. */
     public Date getNextValidTimeAfter(Date date) {
-        return getTimeAfter(new Date(date.getTime() - 1000L));
+        long millis = date.getTime();
+        long second = floorSecond(millis);
+        // getTimeAfter() is strictly after its argument. If the input has a
+        // sub-second component, an occurrence at the start of that second is
+        // before the input, so require the next occurrence after that second.
+        long exclusiveLowerBound = millis == second ? second - 1000L : second;
+        return getTimeAfter(new Date(exclusiveLowerBound));
     }
 
     /**
@@ -360,6 +374,7 @@ public final class RRuleExpression implements Serializable, Cloneable {
     }
 
     public void setTimeZone(TimeZone timeZone) {
+        toZoneId(timeZone != null ? timeZone : TimeZone.getDefault());
         this.timeZone = timeZone;
         this.context = null;
     }
@@ -452,6 +467,10 @@ public final class RRuleExpression implements Serializable, Cloneable {
     private void parse(String rrule) throws ParseException {
         if (rrule.isEmpty()) {
             throw new ParseException("RRULE is empty", 0);
+        }
+        if (rrule.length() > MAX_EXPRESSION_LENGTH) {
+            throw new ParseException("RRULE expression exceeds the maximum length of "
+                    + MAX_EXPRESSION_LENGTH + " characters", 0);
         }
         String value = rrule;
         // Tolerate a leading "RRULE:" prefix.
@@ -783,7 +802,12 @@ public final class RRuleExpression implements Serializable, Cloneable {
         try {
             return tz.toZoneId();
         } catch (DateTimeException e) {
-            // A custom TimeZone without a known region id: fall back to its raw offset.
+            if (tz.useDaylightTime()) {
+                throw new IllegalArgumentException(
+                        "RRuleExpression does not support custom TimeZone with daylight saving rules: "
+                                + tz.getID(), e);
+            }
+            // A custom fixed-offset TimeZone without a known region id.
             return ZoneOffset.ofTotalSeconds(tz.getRawOffset() / 1000);
         }
     }

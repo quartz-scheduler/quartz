@@ -29,6 +29,7 @@ import java.util.Date;
 import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
+import org.quartz.impl.triggers.RRuleTriggerImpl;
 
 /**
  * Unit test for {@link RRuleScheduleBuilder}.
@@ -75,6 +76,39 @@ public class RRuleScheduleBuilderTest {
                 .withSchedule(monthlyOnDayAndHourAndMinute(15, 10, 15))
                 .build();
         assertEquals("FREQ=MONTHLY;BYMONTHDAY=15;BYHOUR=10;BYMINUTE=15;BYSECOND=0", trigger.getRRuleExpression());
+    }
+
+    @Test
+    void testScheduleBuilderCanBeReusedWithDifferentStartTimes() {
+        RRuleScheduleBuilder builder = rruleSchedule("FREQ=DAILY").inTimeZone(UTC);
+        RRuleTrigger first = newTrigger().withSchedule(builder)
+                .startAt(d(2026, 1, 1, 0, 0, 0)).build();
+        RRuleTrigger second = newTrigger().withSchedule(builder)
+                .startAt(d(2026, 2, 1, 0, 0, 0)).build();
+
+        assertEquals(d(2026, 1, 1, 0, 0, 0),
+                first.getFireTimeAfter(d(2025, 12, 31, 23, 59, 59)));
+        assertEquals(d(2026, 2, 1, 0, 0, 0),
+                second.getFireTimeAfter(d(2026, 1, 31, 23, 59, 59)));
+    }
+
+    @Test
+    void testTriggerCopiesExpressionPassedToSetter() throws Exception {
+        RRuleExpression expression = new RRuleExpression("FREQ=DAILY");
+        expression.setTimeZone(UTC);
+
+        RRuleTriggerImpl first = new RRuleTriggerImpl();
+        first.setStartTime(d(2026, 1, 1, 0, 0, 0));
+        first.setRRuleExpression(expression);
+
+        RRuleTriggerImpl second = new RRuleTriggerImpl();
+        second.setStartTime(d(2026, 2, 1, 0, 0, 0));
+        second.setRRuleExpression(expression);
+
+        assertEquals(d(2026, 1, 1, 0, 0, 0),
+                first.getFireTimeAfter(d(2025, 12, 31, 23, 59, 59)));
+        assertEquals(d(2026, 2, 1, 0, 0, 0),
+                second.getFireTimeAfter(d(2026, 1, 31, 23, 59, 59)));
     }
 
     @Test
