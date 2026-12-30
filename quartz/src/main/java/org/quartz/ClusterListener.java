@@ -23,9 +23,29 @@ package org.quartz;
  * cluster node fails in a clustered Quartz environment.
  *
  * <p>
- * In cluster mode, when a node fails (detected by missing heartbeats in the
- * database), registered ClusterListeners will be notified with the ID of the
- * failed instance.
+ * In cluster mode, when a node fails or a failed/orphaned instance is recovered,
+ * registered ClusterListeners will be notified with the ID of the failed
+ * instance.
+ * </p>
+ *
+ * <p>
+ * Cluster listeners are supported by the JDBC-backed clustered job stores that
+ * extend {@link org.quartz.impl.jdbcjobstore.JobStoreSupport} (such as
+ * {@link org.quartz.impl.jdbcjobstore.JobStoreTX} and
+ * {@link org.quartz.impl.jdbcjobstore.JobStoreCMT}). Custom {@code JobStore}
+ * implementations are responsible for calling
+ * {@link org.quartz.spi.SchedulerSignaler#notifyClusterListenersNodeFailed(String)}
+ * themselves. Additionally, a custom {@code SchedulerSignaler} implementation
+ * that does not override that method will not deliver notifications.
+ * </p>
+ *
+ * <p>
+ * Notifications are delivered synchronously on the cluster manager thread after
+ * failed-node recovery has been committed and database locks have been released.
+ * Implementations must therefore be very short-running and non-blocking. A slow
+ * listener delays cluster check-in and can cause this scheduler instance to be
+ * considered failed by other nodes. Long-running work, such as network I/O or
+ * alert delivery, should be handed off to another thread or executor.
  * </p>
  *
  * @see ListenerManager#addClusterListener(ClusterListener)
@@ -51,9 +71,16 @@ public interface ClusterListener {
     /**
      * <p>
      * Called by the <code>{@link Scheduler}</code> when a cluster node has been
-     * detected as failed. This method is only invoked in clustered environments
-     * when the ClusterManager detects that another scheduler instance in the
-     * cluster has missed its check-in deadline.
+     * detected as failed. This method is only invoked in clustered environments,
+     * when the cluster manager of this scheduler instance recovers a failed or
+     * orphaned scheduler instance (for example, a node that has missed its
+     * check-in deadline or left orphaned fired triggers during first check-in).
+     * </p>
+     *
+     * <p>
+     * The callback is made after failed-node recovery has been committed and the
+     * database locks have been released. Implementations must be very
+     * short-running and non-blocking; see the class-level documentation.
      * </p>
      *
      * <p>

@@ -35,6 +35,13 @@ import org.quartz.ClusterListener;
  * to return the unique name of your <code>ClusterListener</code>.
  * </p>
  *
+ * <p>
+ * As with {@link ClusterListener}, implementations of
+ * {@link #clusterNodeFailed(String)} must be very short-running and
+ * non-blocking because notifications are delivered synchronously on the cluster
+ * manager thread. Delegate long-running work to another thread or executor.
+ * </p>
+ *
  * @see ClusterListener
  */
 public abstract class ClusterListenerSupport implements ClusterListener {
