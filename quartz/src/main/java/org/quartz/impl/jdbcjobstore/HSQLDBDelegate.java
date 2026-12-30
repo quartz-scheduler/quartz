@@ -21,6 +21,7 @@ package org.quartz.impl.jdbcjobstore;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
@@ -55,20 +56,22 @@ public class HSQLDBDelegate extends StdJDBCDelegate {
      * @throws IOException
      *           if deserialization causes an error
      */
-    @Override           
+    @Override
     protected Object getObjectFromBlob(ResultSet rs, String colName)
         throws ClassNotFoundException, IOException, SQLException {
         InputStream binaryInput = rs.getBinaryStream(colName);
-
-        if(binaryInput == null || binaryInput.available() == 0) {
+        if (binaryInput == null) {
             return null;
         }
-        
-        Object obj;
 
-        obj = readObjectFromBinaryStream(binaryInput);
-
-        return obj;
+        try (PushbackInputStream input = new PushbackInputStream(binaryInput, 1)) {
+            int firstByte = input.read();
+            if (firstByte == -1) {
+                return null;
+            }
+            input.unread(firstByte);
+            return readObjectFromBinaryStream(input);
+        }
     }
 
     @Override           
