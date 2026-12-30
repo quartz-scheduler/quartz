@@ -10,8 +10,8 @@ plugins {
 
 
 allprojects {
-    group 'org.quartz-scheduler'
-    version quartzVersion
+    group = 'org.quartz-scheduler'
+    version = quartzVersion
 }
 
 subprojects {
@@ -32,7 +32,7 @@ allprojects {
     plugins.withType(MavenPublishPlugin) {
         plugins.apply(SigningPlugin)
         signing {
-            required { !version.endsWith("SNAPSHOT") }
+            required = { !version.endsWith("SNAPSHOT") }
             sign publishing.publications
         }
 
@@ -118,7 +118,7 @@ allprojects {
             TaskProvider<WriteProperties> pomPropertiesTask = project.getTasks().register(pomTask.getName().replace("PomFile", "PomProperties"), WriteProperties.class, task -> {
                 task.dependsOn(pomTask);
                 task.setGroup(PUBLISH_TASK_GROUP);
-                task.setOutputFile(new File(pomTask.getDestination().getParentFile(), "pom.properties"));
+                task.destinationFile = new File(pomTask.getDestination().getParentFile(), "pom.properties");
                 task.property("groupId", coordinates.getGroupId());
                 task.property("artifactId", coordinates.getArtifactId());
                 task.property("version", coordinates.getVersion());
