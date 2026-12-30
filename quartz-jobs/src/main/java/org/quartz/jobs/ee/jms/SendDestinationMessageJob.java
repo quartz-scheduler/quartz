@@ -30,6 +30,7 @@ import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.jobs.ee.JndiHelper;
 
 /**
  * <p>
@@ -71,6 +72,15 @@ import org.quartz.JobExecutionException;
  * <li><code>PROVIDER_URL</code> - The java.naming.provider.url for JNDI.
  * </ul>
  * 
+ * <p>
+ * JNDI names and environment properties from the job data map are validated
+ * before use. JNDI names and provider URLs using a scheme other than
+ * <code>java:</code> are rejected unless the scheme is listed in
+ * {@link JndiHelper#ALLOWED_JNDI_SCHEMES}. An explicit initial context factory
+ * is rejected unless its class is listed in
+ * {@link JndiHelper#ALLOWED_JNDI_FACTORY_CLASSES}.
+ * </p>
+ *
  * @see JmsMessageFactory
  * 
  * @author Fernando Ribeiro
@@ -92,8 +102,8 @@ public final class SendDestinationMessageJob implements Job {
 
             final Context namingCtx = JmsHelper.getInitialContext(dataMap);
 
-            final ConnectionFactory connFactory = (ConnectionFactory) namingCtx
-                    .lookup(dataMap
+            final ConnectionFactory connFactory = (ConnectionFactory) JndiHelper
+                    .lookup(namingCtx, dataMap
                             .getString(JmsHelper.JMS_CONNECTION_FACTORY_JNDI));
 
             if (!JmsHelper.isDestinationSecure(dataMap)) {
@@ -113,8 +123,8 @@ public final class SendDestinationMessageJob implements Job {
 
             sess = conn.createSession(useTransaction, ackMode);
 
-            final Destination destination = (Destination) namingCtx
-                    .lookup(dataMap.getString(JmsHelper.JMS_DESTINATION_JNDI));
+            final Destination destination = (Destination) JndiHelper
+                    .lookup(namingCtx, dataMap.getString(JmsHelper.JMS_DESTINATION_JNDI));
 
             producer = sess.createProducer(destination);
 

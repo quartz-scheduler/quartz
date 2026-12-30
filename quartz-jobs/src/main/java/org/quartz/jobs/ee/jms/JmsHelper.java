@@ -19,13 +19,14 @@
 package org.quartz.jobs.ee.jms;
 
 import java.lang.reflect.Method;
-import java.util.Hashtable;
+import java.util.HashSet;
+import java.util.Set;
 
-import javax.naming.Context;
 import javax.naming.InitialContext;
 import javax.naming.NamingException;
 
 import org.quartz.JobDataMap;
+import org.quartz.jobs.ee.JndiHelper;
 
 /**
  * Utility class that aids in the processing of JMS based jobs and sending of
@@ -46,6 +47,15 @@ public final class JmsHelper {
     public static final String JMS_DESTINATION_JNDI = "jms.destination";
 
     public static final String JMS_MSG_FACTORY_CLASS_NAME = "jms.message.factory.class.name";
+
+    /**
+     * System property holding a comma separated list of fully qualified
+     * {@link JmsMessageFactory} class names that job data may instantiate. If the
+     * property is not set, any class implementing {@link JmsMessageFactory} is
+     * accepted.
+     */
+    public static final String ALLOWED_MESSAGE_FACTORY_CLASSES =
+            "org.quartz.jobs.ee.jms.allowedMessageFactoryClasses";
 
     public static final String JMS_PASSWORD = "jms.password";
 
@@ -74,50 +84,57 @@ public final class JmsHelper {
 
     public static InitialContext getInitialContext(final JobDataMap dataMap)
             throws NamingException {
-        final Hashtable<String, String> params = new Hashtable<String, String>(4);
-
-        final String initialContextFactory = dataMap
-                .getString(INITIAL_CONTEXT_FACTORY);
-
-        if (initialContextFactory != null)
-            params.put(Context.INITIAL_CONTEXT_FACTORY, initialContextFactory);
-
-        final String providerUrl = dataMap.getString(PROVIDER_URL);
-
-        if (providerUrl != null)
-            params.put(Context.PROVIDER_URL, providerUrl);
-
-        final String principal = dataMap.getString(PRINCIPAL);
-
-        if (principal != null)
-            params.put(Context.SECURITY_PRINCIPAL, principal);
-
-        final String credentials = dataMap.getString(CREDENTIALS);
-
-        if (credentials != null)
-            params.put(Context.SECURITY_CREDENTIALS, credentials);
-
-        if (params.size() == 0)
-            return new InitialContext();
-        else
-            return new InitialContext(params);
-
+        return JndiHelper.getInitialContext(dataMap);
     }
 
     public static JmsMessageFactory getMessageFactory(final String name)
             throws JmsJobException {
 
+        if (name == null || name.trim().isEmpty()) {
+            throw new JmsJobException("JMS message factory class name is required");
+        }
+        final String className = name.trim();
+        if (!isMessageFactoryAllowed(className)) {
+            throw new JmsJobException("JMS message factory class '" + className
+                    + "' is not allowed. Add it to the system property '"
+                    + ALLOWED_MESSAGE_FACTORY_CLASSES + "' if this implementation is required.");
+        }
         try {
-            final Class<?> cls = Class.forName(name);
-
-            final JmsMessageFactory factory = (JmsMessageFactory) cls
-                    .newInstance();
-
-            return factory;
+            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            if (loader == null) {
+                loader = JmsHelper.class.getClassLoader();
+            }
+            final Class<?> cls = Class.forName(className, false, loader);
+            if (!JmsMessageFactory.class.isAssignableFrom(cls)) {
+                throw new JmsJobException("Class '" + className + "' does not implement "
+                        + JmsMessageFactory.class.getName());
+            }
+            return (JmsMessageFactory) cls.getDeclaredConstructor().newInstance();
+        } catch (final JmsJobException e) {
+            throw e;
         } catch (final Exception e) {
             throw new JmsJobException(e.getMessage(), e);
         }
+    }
 
+    private static boolean isMessageFactoryAllowed(final String className) {
+        final String value;
+        try {
+            value = System.getProperty(ALLOWED_MESSAGE_FACTORY_CLASSES);
+        } catch (SecurityException e) {
+            return true;
+        }
+        if ((value == null) || value.trim().isEmpty()) {
+            return true;
+        }
+        final Set<String> allowed = new HashSet<String>();
+        for (final String part : value.split(",")) {
+            final String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                allowed.add(trimmed);
+            }
+        }
+        return allowed.isEmpty() || allowed.contains(className);
     }
 
     public static boolean isDestinationSecure(final JobDataMap dataMap) {

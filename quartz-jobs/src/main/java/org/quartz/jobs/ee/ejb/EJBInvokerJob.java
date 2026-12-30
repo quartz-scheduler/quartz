@@ -21,12 +21,10 @@ package org.quartz.jobs.ee.ejb;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.rmi.RemoteException;
-import java.util.Hashtable;
 
 import jakarta.ejb.EJBHome;
 import jakarta.ejb.EJBMetaData;
 import jakarta.ejb.EJBObject;
-import javax.naming.Context;
 import javax.naming.InitialContext;
 import javax.naming.NamingException;
 import javax.rmi.PortableRemoteObject;
@@ -35,6 +33,7 @@ import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.jobs.ee.JndiHelper;
 
 /**
  * <p>
@@ -64,6 +63,15 @@ import org.quartz.JobExecutionException;
  * </li>
  * </ul>
  * 
+ * <p>
+ * JNDI names and environment properties from the job data map are validated
+ * before use. JNDI names and provider URLs using a scheme other than
+ * <code>java:</code> are rejected unless the scheme is listed in
+ * {@link JndiHelper#ALLOWED_JNDI_SCHEMES}. An explicit initial context factory
+ * is rejected unless its class is listed in
+ * {@link JndiHelper#ALLOWED_JNDI_FACTORY_CLASSES}.
+ * </p>
+ *
  * <p>
  * The result of the EJB method invocation will be available to 
  * <code>Job/TriggerListener</code>s via
@@ -152,7 +160,7 @@ public class EJBInvokerJob implements Job {
             
             // locate home interface
             try {
-                value = jndiContext.lookup(ejb);
+                value = JndiHelper.lookup(jndiContext, ejb);
             } catch (NamingException ne) {
                 throw new JobExecutionException(ne);
             } 
@@ -248,29 +256,6 @@ public class EJBInvokerJob implements Job {
 
     protected InitialContext getInitialContext(JobDataMap jobDataMap)
         throws NamingException {
-        Hashtable<String, String> params = new Hashtable<String, String>(2);
-        
-        String initialContextFactory =
-            jobDataMap.getString(INITIAL_CONTEXT_FACTORY);
-        if (initialContextFactory != null) {
-            params.put(Context.INITIAL_CONTEXT_FACTORY, initialContextFactory);
-        }
-        
-        String providerUrl = jobDataMap.getString(PROVIDER_URL);
-        if (providerUrl != null) {
-            params.put(Context.PROVIDER_URL, providerUrl);
-        }
-
-        String principal = jobDataMap.getString(PRINCIPAL);
-        if ( principal != null ) {
-            params.put( Context.SECURITY_PRINCIPAL, principal );
-        }
-
-        String credentials = jobDataMap.getString(CREDENTIALS);
-        if ( credentials != null ) {
-            params.put( Context.SECURITY_CREDENTIALS, credentials );
-        }
-
-        return (params.size() == 0) ? new InitialContext() : new InitialContext(params);
+        return JndiHelper.getInitialContext(jobDataMap);
     }    
 }

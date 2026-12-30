@@ -122,7 +122,7 @@ public class JNDIConnectionProvider implements ConnectionProvider {
             try {
                 ctx = (props != null) ? new InitialContext(props) : new InitialContext(); 
 
-                datasource = (DataSource) ctx.lookup(url);
+                datasource = (DataSource) JndiHelper.lookup(ctx, url);
             } catch (Exception e) {
                 getLog().error("Error looking up datasource: {}", e.getMessage(), e);
             } finally {
@@ -141,7 +141,7 @@ public class JNDIConnectionProvider implements ConnectionProvider {
             if (ds == null || isAlwaysLookup()) {
                 ctx = (props != null) ? new InitialContext(props): new InitialContext(); 
 
-                ds = ctx.lookup(url);
+                ds = JndiHelper.lookup(ctx, url);
                 if (!isAlwaysLookup()) {
                     this.datasource = ds;
                 }

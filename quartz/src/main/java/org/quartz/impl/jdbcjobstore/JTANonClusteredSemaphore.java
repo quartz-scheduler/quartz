@@ -27,6 +27,7 @@ import jakarta.transaction.SystemException;
 import jakarta.transaction.Transaction;
 import jakarta.transaction.TransactionManager;
 
+import org.quartz.utils.JndiHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -172,7 +173,7 @@ public class JTANonClusteredSemaphore implements Semaphore {
         InitialContext ic = null; 
         try {
             ic = new InitialContext(); 
-            TransactionManager tm = (TransactionManager)ic.lookup(transactionManagerJNDIName);
+            TransactionManager tm = (TransactionManager)JndiHelper.lookup(ic, transactionManagerJNDIName);
             
             return tm.getTransaction();
         } catch (SystemException e) {
