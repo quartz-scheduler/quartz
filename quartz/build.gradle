@@ -50,14 +50,15 @@ dependencies {
     testImplementation 'org.mariadb.jdbc:mariadb-java-client:3.5.11'
     testImplementation 'org.postgresql:postgresql:42.7.15'
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 test {
     useJUnitPlatform(){
         includeEngines("junit-jupiter")
     }
-    maxParallelForks 1
-    forkEvery 1
+    maxParallelForks = 1
+    forkEvery = 1
 }
 
 java {
@@ -78,8 +79,12 @@ javadoc {
 }
 
 
+def projectVersion = project.version
+def projectFullname = project.fullname
+def projectName = project.name
+
 processResources {
     filesMatching('**/quartz-build.properties') {
-        expand([version: project.version, fullname: project.fullname, name: project.name])
+        expand([version: projectVersion, fullname: projectFullname, name: projectName])
     }
 }
