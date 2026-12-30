@@ -994,6 +994,15 @@ public class CronExpressionTest extends SerializationTestSupport {
     }
 
     @Test
+    public void testMultipleNthDaysExpressionSummary() throws Exception {
+        CronExpression cronExpression = new CronExpression("0 1 0 ? * 7#1,7#3");
+        assertTrue(cronExpression.getExpressionSummary().contains("NthDayOfWeek: 7#1,7#3\n"));
+
+        CronExpression singleNthDay = new CronExpression("0 1 0 ? * 7#3");
+        assertTrue(singleNthDay.getExpressionSummary().contains("NthDayOfWeek: 3\n"));
+    }
+
+    @Test
     public void testGetTimeAfterDuringDstFallBackOverlap() throws Exception {
         // https://github.com/quartz-scheduler/quartz/issues/1138
         // Africa/Casablanca ended DST on 2025-02-23 at 03:00+01:00 and fell back
