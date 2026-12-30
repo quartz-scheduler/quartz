@@ -80,7 +80,7 @@ public class RRuleTriggerImpl extends AbstractTrigger<RRuleTrigger> implements R
     public Object clone() {
         RRuleTriggerImpl copy = (RRuleTriggerImpl) super.clone();
         if (rruleEx != null) {
-            copy.setRRuleExpression(new RRuleExpression(rruleEx));
+            copy.setRRuleExpression(rruleEx);
         }
         return copy;
     }
@@ -102,8 +102,8 @@ public class RRuleTriggerImpl extends AbstractTrigger<RRuleTrigger> implements R
      * trigger.
      */
     public void setRRuleExpression(RRuleExpression rruleExpression) {
-        this.rruleEx = rruleExpression;
-        this.timeZone = rruleExpression.getTimeZone();
+        this.rruleEx = new RRuleExpression(rruleExpression);
+        this.timeZone = this.rruleEx.getTimeZone();
         syncExpressionStartTime();
     }
 
