@@ -25,9 +25,14 @@ resources:
       name: terracotta/terracotta
 
 jobs:
-  # Gradle 9 requires Java 17 or later to run. Java 11 remains the compilation
-  # and test toolchain configured in build.gradle, so it is still exercised by
-  # the Java17 and Java21 jobs.
+  # Gradle 9 requires Java 17 or later to run. For the Java11 job the Gradle
+  # launcher uses JDK 17 while compilation and tests use the Java 11 toolchain
+  # configured in build.gradle.
+  - template: build-templates/gradle-common.yml@templates
+    parameters:
+      jobName: Java11
+      jdkVersion: '1.17'
+      options: '-Dtest.databasePort=1527'
   - template: build-templates/gradle-common.yml@templates
     parameters:
       jobName: Java17
