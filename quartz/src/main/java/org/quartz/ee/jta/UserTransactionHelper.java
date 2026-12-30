@@ -28,6 +28,7 @@ import jakarta.transaction.SystemException;
 import jakarta.transaction.UserTransaction;
 
 import org.quartz.SchedulerException;
+import org.quartz.utils.JndiHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -143,7 +144,7 @@ public class UserTransactionHelper {
             }
             
             try {
-                userTransaction = (UserTransaction)context.lookup(userTxURL);
+                userTransaction = (UserTransaction)JndiHelper.lookup(context, userTxURL);
             } catch (Throwable t) {
                 closeContext();
                 throw new SchedulerException(

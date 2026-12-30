@@ -20,6 +20,7 @@
 import commonj.work.Work;
 import commonj.work.WorkManager;
 import org.quartz.spi.ThreadExecutor;
+import org.quartz.utils.JndiHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,7 +55,7 @@ public class WorkManagerThreadExecutor implements ThreadExecutor {
 
     public void initialize() {
         try {
-            this.workManager = (WorkManager) new InitialContext().lookup(workManagerName);
+            this.workManager = (WorkManager) JndiHelper.lookup(new InitialContext(), workManagerName);
         } catch (NamingException e) {
             throw new IllegalStateException("Could not locate WorkManager: " + e.getMessage(), e);
         }

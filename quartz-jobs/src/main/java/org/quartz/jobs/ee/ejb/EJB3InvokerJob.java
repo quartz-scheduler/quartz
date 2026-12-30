@@ -8,6 +8,7 @@ import javax.naming.NamingException;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.jobs.ee.JndiHelper;
 
 /**
  * <p>
@@ -71,7 +72,7 @@ public class EJB3InvokerJob extends EJBInvokerJob {
         try {
             try {
                 jndiContext = getInitialContext(dataMap);
-                value = jndiContext.lookup(ejb);
+                value = JndiHelper.lookup(jndiContext, ejb);
             } catch (NamingException ne) {
                 throw new JobExecutionException(ne);
             }
