@@ -47,7 +47,7 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-mariadb"
     testImplementation "org.testcontainers:testcontainers-postgresql"
     testImplementation 'com.microsoft.sqlserver:mssql-jdbc:13.6.3.jre11'
-    testImplementation 'org.mariadb.jdbc:mariadb-java-client:3.5.11'
+    testImplementation 'org.mariadb.jdbc:mariadb-java-client:4.0.0'
     testImplementation 'org.postgresql:postgresql:42.7.15'
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
