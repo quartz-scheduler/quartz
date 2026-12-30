@@ -63,6 +63,11 @@ public interface TriggerListener {
      * interface.
      * </p>
      * 
+     * <p>
+     * If this method throws an exception, the Job is not executed for this
+     * firing of the <code>Trigger</code>.
+     * </p>
+     * 
      * @param trigger
      *          The <code>Trigger</code> that has fired.
      * @param context
@@ -82,6 +87,11 @@ public interface TriggerListener {
      * <p>
      * It is called after the <code>triggerFired(..)</code> method of this
      * interface.
+     * </p>
+     * 
+     * <p>
+     * If this method throws an exception, the Job is not executed for this
+     * firing of the <code>Trigger</code>.
      * </p>
      * 
      * @param trigger
@@ -117,6 +127,11 @@ public interface TriggerListener {
      * has fired, it's associated <code>{@link org.quartz.JobDetail}</code>
      * has been executed, and it's <code>triggered(xx)</code> method has been
      * called.
+     * </p>
+     * 
+     * <p>
+     * An exception thrown by this method is reported to the
+     * <code>{@link SchedulerListener}</code>s and otherwise ignored.
      * </p>
      * 
      * @param trigger
