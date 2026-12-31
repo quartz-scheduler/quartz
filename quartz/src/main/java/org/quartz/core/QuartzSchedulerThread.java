@@ -119,9 +119,8 @@ public class QuartzSchedulerThread extends Thread {
 
         this.setPriority(threadPrio);
 
-        // start the underlying thread, but put this object into the 'paused'
-        // state
-        // so processing doesn't start yet...
+        // put this object into the 'paused' state so processing doesn't
+        // start until the scheduler is started...
         paused = true;
         halted = new AtomicBoolean(false);
     }
