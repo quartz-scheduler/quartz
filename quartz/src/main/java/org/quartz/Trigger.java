@@ -155,8 +155,8 @@ public interface Trigger extends Serializable, Cloneable, Comparable<Trigger> {
      * <code>Trigger</code>.
      * 
      * <p>
-     * Changes made to this map during job execution are not re-persisted, and
-     * in fact typically result in an <code>IllegalStateException</code>.
+     * This map is mutable. Changes made to it during job execution are not
+     * re-persisted.
      * </p>
      */
     JobDataMap getJobDataMap();

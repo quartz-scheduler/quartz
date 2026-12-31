@@ -411,8 +411,8 @@ public abstract class AbstractTrigger<T extends Trigger> implements OperableTrig
      * </p>
      * 
      * <p>
-     * Changes made to this map during job execution are not re-persisted, and
-     * in fact typically result in an <code>IllegalStateException</code>.
+     * This map is mutable. Changes made to it during job execution are not
+     * re-persisted.
      * </p>
      */
     public JobDataMap getJobDataMap() {

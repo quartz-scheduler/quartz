@@ -132,7 +132,8 @@ public interface JobExecutionContext {
      * </p>
      * 
      * <p>
-     * This map is mutable and is created for this execution.
+     * The map is a copy built for this execution, so it may be modified.
+     * Changes are visible to the job and to listeners for this execution only.
      * </p>
      * 
      */
