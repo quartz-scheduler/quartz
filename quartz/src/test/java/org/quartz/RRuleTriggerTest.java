@@ -169,6 +169,32 @@ public class RRuleTriggerTest {
     }
 
     @Test
+    void testStartTimeOnDstFallBackWithDifferentTriggerTimeZone() throws Exception {
+        TimeZone originalDefault = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            TimeZone losAngeles = TimeZone.getTimeZone("America/Los_Angeles");
+
+            Calendar start = Calendar.getInstance(losAngeles);
+            start.clear();
+            start.set(2014, Calendar.NOVEMBER, 1, 22, 0, 0);
+            Date expectedStart = start.getTime();
+
+            RRuleTriggerImpl t = new RRuleTriggerImpl();
+            t.setName("test");
+            t.setGroup("testGroup");
+            t.setTimeZone(losAngeles);
+            t.setStartTime(new Date(expectedStart.getTime() + 999L));
+            t.setRRuleExpression("FREQ=DAILY;BYHOUR=22;BYMINUTE=0;BYSECOND=0");
+
+            assertEquals(expectedStart, t.getStartTime());
+            assertEquals(expectedStart, t.computeFirstFireTime(null));
+        } finally {
+            TimeZone.setDefault(originalDefault);
+        }
+    }
+
+    @Test
     void testMonthlyTriggerWithOldStartTime() throws Exception {
         // A long-lived trigger must not skip months when its start time is years old.
         RRuleTriggerImpl t = trigger("FREQ=MONTHLY;BYMONTHDAY=1;BYHOUR=0;BYMINUTE=0;BYSECOND=0", d(2000, 1, 15, 0, 0, 0));

@@ -170,15 +170,12 @@ public class CronTriggerImpl extends AbstractTrigger<CronTrigger> implements Cro
                 "End time cannot be before start time");
         }
         
-        // round off millisecond...
-        // Note timeZone is not needed here as parameter for
-        // Calendar.getInstance(),
-        // since time zone is implicit when using a Date in the setTime method.
-        Calendar cl = Calendar.getInstance();
-        cl.setTime(startTime);
-        cl.set(Calendar.MILLISECOND, 0);
-
-        this.startTime = cl.getTime();
+        // Round off milliseconds without converting through a Calendar in the
+        // default time zone. Clearing Calendar.MILLISECOND can reinterpret an
+        // ambiguous local time across a DST fall-back transition and shift the
+        // instant by an hour.
+        long startTimeMillis = startTime.getTime();
+        this.startTime = new Date(startTimeMillis - Math.floorMod(startTimeMillis, 1000L));
     }
 
     /**

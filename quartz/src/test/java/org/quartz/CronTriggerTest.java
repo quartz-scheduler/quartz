@@ -17,7 +17,11 @@
 package org.quartz;
 
 import java.text.ParseException;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.TimeZone;
 
+import org.junit.jupiter.api.Test;
 import org.quartz.impl.triggers.CronTriggerImpl;
 
 import static java.util.Arrays.asList;
@@ -146,6 +150,44 @@ public class CronTriggerTest extends SerializationTestSupport {
             CronTrigger copy = trigger.getTriggerBuilder().build();
             assertThat(copy.getMisfireInstruction(), is(policy));
         }
+    }
+
+    // Issue #16
+    @Test
+    void testStartTimeOnDstFallBackWithDifferentTriggerTimeZone() throws ParseException {
+        TimeZone originalDefault = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            TimeZone losAngeles = TimeZone.getTimeZone("America/Los_Angeles");
+
+            Calendar start = Calendar.getInstance(losAngeles);
+            start.clear();
+            start.set(2014, Calendar.NOVEMBER, 1, 22, 0, 0);
+            Date expectedStart = start.getTime();
+            Date inputWithMillis = new Date(expectedStart.getTime() + 999L);
+
+            CronTriggerImpl trigger = new CronTriggerImpl();
+            trigger.setCronExpression("0 0 22 1 11 ?");
+            trigger.setTimeZone(losAngeles);
+            trigger.setStartTime(inputWithMillis);
+
+            assertEquals(expectedStart, trigger.getStartTime());
+            assertEquals(expectedStart, trigger.computeFirstFireTime(null));
+        } finally {
+            TimeZone.setDefault(originalDefault);
+        }
+    }
+
+    // Issue #16
+    @Test
+    void testStartTimeTruncatesMillisecondsForDatesBeforeEpoch() throws ParseException {
+        CronTriggerImpl trigger = new CronTriggerImpl();
+        trigger.setCronExpression("0 0 12 * * ?");
+        Date input = new Date(-1L);
+
+        trigger.setStartTime(input);
+
+        assertEquals(new Date(-1000L), trigger.getStartTime());
     }
 
     void testUndefinedMisfireInstructionInDerivedBuilder() throws ParseException {
