@@ -40,27 +40,11 @@ public class QuartzDerbyTestSupport extends QuartzMemoryTestSupport {
     protected static final Logger LOG = LoggerFactory.getLogger(QuartzDerbyTestSupport.class);
     protected static NetworkServerControl derbyServer;
 
+    private static boolean shutdownHookRegistered = false;
+
     @BeforeAll
-    public static void initialize() throws Exception {
-        LOG.info("Starting DERBY database.");
-        InetAddress localhost = InetAddress.getByName("localhost");
-        int portNum = Integer.parseInt(JdbcQuartzDerbyUtilities.DATABASE_PORT);
-        derbyServer = new NetworkServerControl(localhost, portNum);
-        derbyServer.start(new PrintWriter(System.out));
-        int tries = 0;
-        while (tries < 5) {
-            try {
-                Thread.sleep(500);
-                derbyServer.ping();
-                break;
-            } catch (Exception e) {
-                tries++;
-            }
-        }
-        if (tries == 5) {
-            throw new Exception("Failed to start Derby!");
-        }
-        LOG.info("Database started");
+    public static synchronized void initialize() throws Exception {
+        ensureDerbyServerStarted();
         try {
             LOG.info("Creating Database tables for Quartz.");
             JdbcQuartzDerbyUtilities.createDatabase();
@@ -70,6 +54,50 @@ public class QuartzDerbyTestSupport extends QuartzMemoryTestSupport {
         }
     }
 
+    private static void ensureDerbyServerStarted() throws Exception {
+        if (derbyServer == null) {
+            LOG.info("Starting DERBY database.");
+            InetAddress localhost = InetAddress.getByName("localhost");
+            int portNum = Integer.parseInt(JdbcQuartzDerbyUtilities.DATABASE_PORT);
+            derbyServer = new NetworkServerControl(localhost, portNum);
+        }
+        if (!shutdownHookRegistered) {
+            shutdownHookRegistered = true;
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                if (derbyServer != null) {
+                    try {
+                        derbyServer.shutdown();
+                    } catch (Exception ignored) {
+                        // Best effort during JVM shutdown.
+                    }
+                }
+                JdbcQuartzDerbyUtilities.deleteDatabaseDirectory();
+            }, "QuartzDerbyTestSupportShutdown"));
+        }
+
+        try {
+            derbyServer.ping();
+            LOG.info("Database started");
+            return;
+        } catch (Exception ignored) {
+            // Start the shared server below.
+        }
+
+        derbyServer.start(new PrintWriter(System.out));
+        int tries = 0;
+        while (tries < 50) {
+            try {
+                derbyServer.ping();
+                LOG.info("Database started");
+                return;
+            } catch (Exception e) {
+                tries++;
+                Thread.sleep(100);
+            }
+        }
+        throw new Exception("Failed to start Derby!");
+    }
+
     @AfterAll
     public static void shutdownDb() throws Exception {
         try {
@@ -77,13 +105,12 @@ public class QuartzDerbyTestSupport extends QuartzMemoryTestSupport {
             JdbcQuartzDerbyUtilities.destroyDatabase();
             LOG.info("Database destroyed.");
         } catch (SQLException e) {
-            e.printStackTrace();
-            e.getNextException().printStackTrace();
+            SQLException next = e.getNextException();
+            if (next != null) {
+                next.printStackTrace();
+            }
             throw new AssertionError(e);
         }
-
-        derbyServer.shutdown();
-        LOG.info("Database shutdown.");
     }
 
     protected Properties createSchedulerProperties() {

@@ -42,13 +42,14 @@ public class SchedulerDetailsSetterTest  {
         props.setProperty(StdSchedulerFactory.PROP_JOB_STORE_CLASS, MyJobStore.class.getName());
         
         StdSchedulerFactory factory = new StdSchedulerFactory(props);
-        factory.getScheduler(); // this will initialize all the test fixtures.
+        factory.getScheduler().shutdown(); // this will initialize all the test fixtures.
         
         assertEquals(3, instanceIdCalls.get());
         assertEquals(3, instanceNameCalls.get());
 
         DirectSchedulerFactory directFactory = DirectSchedulerFactory.getInstance();
         directFactory.createScheduler("SchedulerDetailsSetterTest.testSetter", "1", new MyThreadPool(), new MyJobStore());
+        directFactory.getScheduler("SchedulerDetailsSetterTest.testSetter").shutdown();
 
         assertEquals(5, instanceIdCalls.get());
         assertEquals(6, instanceNameCalls.get());

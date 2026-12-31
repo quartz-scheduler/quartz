@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.quartz.JobDataMap;
@@ -37,6 +38,11 @@ class JobInterruptMonitorPluginTest {
         ListenerManager listenerManager = mock(ListenerManager.class);
         when(scheduler.getListenerManager()).thenReturn(listenerManager);
         plugin.initialize("testPlugin", scheduler, mock(ClassLoadHelper.class));
+    }
+
+    @AfterEach
+    void tearDown() {
+        plugin.shutdown();
     }
 
     // --- Bug 1: ScheduledThreadPoolExecutor memory leak ---

@@ -114,8 +114,12 @@ class SystemPropertyInstanceIdGeneratorTest  {
     config.setProperty("org.quartz.jobStore.isClustered", "true");
     config.setProperty("org.quartz.jobStore.dataSource", "MeSchedulerDatabase");
     
-    Scheduler sched = new StdSchedulerFactory(config).getScheduler();    
-    
-    assertEquals("1goo2", sched.getSchedulerInstanceId());
+    Scheduler sched = new StdSchedulerFactory(config).getScheduler();
+    try {
+        assertEquals("1goo2", sched.getSchedulerInstanceId());
+    } finally {
+        sched.shutdown();
+        JdbcQuartzTestUtilities.destroyDatabase("MeSchedulerDatabase", DatabaseType.DERBY);
+    }
   }
 }

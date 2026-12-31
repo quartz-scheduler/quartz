@@ -58,8 +58,9 @@ test {
     useJUnitPlatform(){
         includeEngines("junit-jupiter")
     }
-    maxParallelForks = 1
-    forkEvery = 1
+    // Reuse test worker JVMs across classes, but cap parallelism because
+    // forks may start Derby servers or database containers.
+    maxParallelForks = Math.max(1, Math.min(2, Runtime.runtime.availableProcessors()))
 }
 
 java {

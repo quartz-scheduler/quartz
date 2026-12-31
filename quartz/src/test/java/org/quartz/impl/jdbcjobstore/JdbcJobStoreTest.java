@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterAll;
 import org.quartz.AbstractJobStoreTest;
 import org.quartz.JobPersistenceException;
 import org.quartz.impl.jdbcjobstore.JdbcQuartzTestUtilities.DatabaseType;
@@ -69,6 +70,11 @@ public class JdbcJobStoreTest extends AbstractJobStoreTest {
         } catch (SQLException e) {
             throw new AssertionError(e);
         }
+    }
+
+    @AfterAll
+    static void stopTestContainers() {
+        JdbcQuartzTestUtilities.stopTestContainers();
     }
 
     protected Map<String, JobStoreSupport> stores() {
