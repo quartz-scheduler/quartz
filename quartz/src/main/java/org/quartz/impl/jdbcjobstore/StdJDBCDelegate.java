@@ -111,6 +111,10 @@ public class StdJDBCDelegate implements DriverDelegate, StdJDBCConstants {
 
     protected final List<TriggerPersistenceDelegate> triggerPersistenceDelegates = new LinkedList<>();
 
+    private final List<TriggerPersistenceDelegate> customTriggerPersistenceDelegates = new LinkedList<>();
+
+    private boolean addingDefaultTriggerPersistenceDelegates = false;
+
     protected boolean useEnhancedStatements = false;
     
     /*
@@ -184,11 +188,17 @@ public class StdJDBCDelegate implements DriverDelegate, StdJDBCConstants {
     }
 
     protected void addDefaultTriggerPersistenceDelegates() {
-        addTriggerPersistenceDelegate(new SimpleTriggerPersistenceDelegate());
-        addTriggerPersistenceDelegate(new CronTriggerPersistenceDelegate());
-        addTriggerPersistenceDelegate(new RRuleTriggerPersistenceDelegate());
-        addTriggerPersistenceDelegate(new CalendarIntervalTriggerPersistenceDelegate());
-        addTriggerPersistenceDelegate(new DailyTimeIntervalTriggerPersistenceDelegate());
+        boolean wasAddingDefaults = addingDefaultTriggerPersistenceDelegates;
+        addingDefaultTriggerPersistenceDelegates = true;
+        try {
+            addTriggerPersistenceDelegate(new SimpleTriggerPersistenceDelegate());
+            addTriggerPersistenceDelegate(new CronTriggerPersistenceDelegate());
+            addTriggerPersistenceDelegate(new RRuleTriggerPersistenceDelegate());
+            addTriggerPersistenceDelegate(new CalendarIntervalTriggerPersistenceDelegate());
+            addTriggerPersistenceDelegate(new DailyTimeIntervalTriggerPersistenceDelegate());
+        } finally {
+            addingDefaultTriggerPersistenceDelegates = wasAddingDefaults;
+        }
     }
 
     protected boolean canUseProperties() {
@@ -199,6 +209,9 @@ public class StdJDBCDelegate implements DriverDelegate, StdJDBCConstants {
         logger.debug("Adding TriggerPersistenceDelegate of type: {}", delegate.getClass().getCanonicalName());
         delegate.initialize(tablePrefix, schedName);
         this.triggerPersistenceDelegates.add(delegate);
+        if (!addingDefaultTriggerPersistenceDelegates) {
+            this.customTriggerPersistenceDelegates.add(delegate);
+        }
     }
     
     public TriggerPersistenceDelegate findTriggerPersistenceDelegate(OperableTrigger trigger)  {
@@ -583,6 +596,51 @@ public class StdJDBCDelegate implements DriverDelegate, StdJDBCConstants {
             ps = conn.prepareStatement(rtp(DELETE_ALL_BLOB_TRIGGERS));
             ps.executeUpdate();
             ps.close();
+
+            List<TriggerKey> triggerKeys = new LinkedList<>();
+            List<String> triggerTypes = new LinkedList<>();
+            boolean hasRRuleTriggers = false;
+            ps = conn.prepareStatement(rtp(SELECT_ALL_TRIGGER_KEYS_AND_TYPES));
+            ResultSet rs = null;
+            try {
+                rs = ps.executeQuery();
+                while (rs.next()) {
+                    triggerKeys.add(triggerKey(
+                            rs.getString(COL_TRIGGER_NAME),
+                            rs.getString(COL_TRIGGER_GROUP)));
+                    String triggerType = rs.getString(COL_TRIGGER_TYPE);
+                    triggerTypes.add(triggerType);
+                    if (TTYPE_RRULE.equals(triggerType)) {
+                        hasRRuleTriggers = true;
+                    }
+                }
+            } finally {
+                closeResultSet(rs);
+                closeStatement(ps);
+                ps = null;
+            }
+
+            // Only touch the RRULE extension table when an RRULE trigger exists,
+            // so upgrading an older schema without this table keeps clear() working.
+            if (hasRRuleTriggers) {
+                ps = conn.prepareStatement(rtp(DELETE_ALL_RRULE_TRIGGERS));
+                ps.executeUpdate();
+                ps.close();
+                ps = null;
+            }
+
+            if (!customTriggerPersistenceDelegates.isEmpty()) {
+                for (int i = 0; i < triggerKeys.size(); i++) {
+                    TriggerKey triggerKey = triggerKeys.get(i);
+                    String triggerType = triggerTypes.get(i);
+                    for (TriggerPersistenceDelegate delegate : customTriggerPersistenceDelegates) {
+                        if (delegate.getHandledTriggerTypeDiscriminator().equals(triggerType)) {
+                            delegate.deleteExtendedTriggerProperties(conn, triggerKey);
+                        }
+                    }
+                }
+            }
+
             ps = conn.prepareStatement(rtp(DELETE_ALL_TRIGGERS));
             ps.executeUpdate();
             ps.close();
