@@ -606,6 +606,56 @@ public class CalendarIntervalTriggerTest  extends SerializationTestSupport {
         assertEquals(expected, trigger.getFireTimeAfter(start));
     }
 
+    // Issue #577
+    @Test
+    void testGetTriggerBuilderPreservesTimeZoneAndDaylightSavingOptions() {
+        TimeZone paris = TimeZone.getTimeZone("Europe/Paris");
+        Calendar start = Calendar.getInstance(paris);
+        start.clear();
+        start.set(2030, Calendar.MARCH, 9, 13, 0, 0);
+        Calendar end = Calendar.getInstance(paris);
+        end.clear();
+        end.set(2031, Calendar.MARCH, 9, 13, 0, 0);
+
+        CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl(
+                "trigger", start.getTime(), null, IntervalUnit.DAY, 1);
+        trigger.setTimeZone(paris);
+        trigger.setPreserveHourOfDayAcrossDaylightSavings(true);
+        trigger.setSkipDayIfHourDoesNotExist(true);
+
+        CalendarIntervalTrigger updated = (CalendarIntervalTrigger) trigger.getTriggerBuilder()
+                .endAt(end.getTime())
+                .build();
+
+        assertEquals(paris, updated.getTimeZone());
+        assertTrue(updated.isPreserveHourOfDayAcrossDaylightSavings());
+        assertTrue(updated.isSkipDayIfHourDoesNotExist());
+        assertEquals(end.getTime(), updated.getEndTime());
+    }
+
+    // Issue #577
+    @Test
+    void testGetTriggerBuilderPreservesTimeZoneForScheduleBuilderTrigger() {
+        TimeZone paris = TimeZone.getTimeZone("Europe/Paris");
+        ZonedDateTime start = ZonedDateTime.of(2030, 3, 9, 13, 0, 0, 0, paris.toZoneId());
+        ZonedDateTime end = ZonedDateTime.of(2031, 3, 9, 13, 0, 0, 0, paris.toZoneId());
+
+        CalendarIntervalTrigger trigger = (CalendarIntervalTrigger) TriggerBuilder.newTrigger()
+                .startAt(Date.from(start.toInstant()))
+                .withSchedule(CalendarIntervalScheduleBuilder.calendarIntervalSchedule()
+                        .withInterval(1, IntervalUnit.DAY)
+                        .inTimeZone(paris))
+                .build();
+
+        CalendarIntervalTrigger updated = (CalendarIntervalTrigger) trigger.getTriggerBuilder()
+                .endAt(Date.from(end.toInstant()))
+                .build();
+
+        assertEquals(paris, updated.getTimeZone());
+        assertEquals(Date.from(start.toInstant()), updated.getStartTime());
+        assertEquals(Date.from(end.toInstant()), updated.getEndTime());
+    }
+
     @Test
     void testMisfireInstructionValidity() throws ParseException {
         CalendarIntervalTriggerImpl trigger = new CalendarIntervalTriggerImpl();

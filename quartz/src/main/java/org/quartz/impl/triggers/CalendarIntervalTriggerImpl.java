@@ -1179,7 +1179,10 @@ public class CalendarIntervalTriggerImpl extends AbstractTrigger<CalendarInterva
     public ScheduleBuilder<CalendarIntervalTrigger> getScheduleBuilder() {
         
         CalendarIntervalScheduleBuilder cb = CalendarIntervalScheduleBuilder.calendarIntervalSchedule()
-                .withInterval(getRepeatInterval(), getRepeatIntervalUnit());
+                .withInterval(getRepeatInterval(), getRepeatIntervalUnit())
+                .inTimeZone(getTimeZone())
+                .preserveHourOfDayAcrossDaylightSavings(isPreserveHourOfDayAcrossDaylightSavings())
+                .skipDayIfHourDoesNotExist(isSkipDayIfHourDoesNotExist());
             
         switch(getMisfireInstruction()) {
             case MISFIRE_INSTRUCTION_DO_NOTHING : cb.withMisfireHandlingInstructionDoNothing();
