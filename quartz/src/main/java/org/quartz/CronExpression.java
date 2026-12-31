@@ -218,8 +218,8 @@ public final class CronExpression implements Serializable, Cloneable {
     protected static final int MONTH = 4;
     protected static final int DAY_OF_WEEK = 5;
     protected static final int YEAR = 6;
-    protected static final int ALL_SPEC_INT = 99; // '*'
-    protected static final int NO_SPEC_INT = 98; // '?'
+    protected static final int ALL_SPEC_INT = -2; // internal sentinel for '*'
+    protected static final int NO_SPEC_INT = -3; // internal sentinel for '?'
     protected static final int MAX_LAST_DAY_OFFSET = 30;
     protected static final int LAST_DAY_OFFSET_START = 32; // "L-30"
     protected static final int LAST_DAY_OFFSET_END = LAST_DAY_OFFSET_START + MAX_LAST_DAY_OFFSET; // 'L'
@@ -568,7 +568,12 @@ public final class CronExpression implements Serializable, Cloneable {
                 StringTokenizer vTok = new StringTokenizer(expr, ",");
                 while (vTok.hasMoreTokens()) {
                     String v = vTok.nextToken();
-                    storeExpressionVals(0, v, exprOn);
+                    int endPos = storeExpressionVals(0, v, exprOn);
+                    if (endPos < v.length()) {
+                        throw new ParseException(
+                                "Illegal characters after expression: '" + v.substring(endPos) + "'",
+                                endPos);
+                    }
                 }
 
                 exprOn++;
@@ -614,6 +619,11 @@ public final class CronExpression implements Serializable, Cloneable {
         }
         char c = s.charAt(i);
         if ((c >= 'A') && (c <= 'Z') && (!s.equals("L")) && (!s.equals("LW")) && (!s.matches("^L-[0-9]*[W]?"))) {
+            if (i + 3 > s.length()) {
+                throw new ParseException("Invalid "
+                        + (type == MONTH ? "Month" : "Day-of-Week")
+                        + " value: '" + s.substring(i) + "'", i);
+            }
             String sub = s.substring(i, i + 3);
             int sval = -1;
             int eval = -1;
@@ -622,64 +632,86 @@ public final class CronExpression implements Serializable, Cloneable {
                 if (sval <= 0) {
                     throw new ParseException("Invalid Month value: '" + sub + "'", i);
                 }
-                if (s.length() > i + 3) {
-                    c = s.charAt(i + 3);
-                    if (c == '-') {
-                        i += 4;
-                        sub = s.substring(i, i + 3);
-                        eval = getMonthNumber(sub) + 1;
-                        if (eval <= 0) {
-                            throw new ParseException("Invalid Month value: '" + sub + "'", i);
-                        }
-                    }
-                }
             } else if (type == DAY_OF_WEEK) {
                 sval = getDayOfWeekNumber(sub);
                 if (sval < 0) {
                     throw new ParseException("Invalid Day-of-Week value: '"
                                 + sub + "'", i);
                 }
-                if (s.length() > i + 3) {
-                    c = s.charAt(i + 3);
-                    if (c == '-') {
-                        i += 4;
-                        sub = s.substring(i, i + 3);
+            } else {
+                throw new ParseException(
+                        "Illegal characters for this position: '" + sub + "'",
+                        i);
+            }
+
+            i += 3;
+            if (i < s.length()) {
+                c = s.charAt(i);
+                if (c == '-') {
+                    i++;
+                    if (i + 3 > s.length()) {
+                        throw new ParseException("Invalid "
+                                + (type == MONTH ? "Month" : "Day-of-Week")
+                                + " value: '" + s.substring(i) + "'", i);
+                    }
+                    sub = s.substring(i, i + 3);
+                    if (type == MONTH) {
+                        eval = getMonthNumber(sub) + 1;
+                        if (eval <= 0) {
+                            throw new ParseException("Invalid Month value: '" + sub + "'", i);
+                        }
+                    } else {
                         eval = getDayOfWeekNumber(sub);
                         if (eval < 0) {
                             throw new ParseException(
                                     "Invalid Day-of-Week value: '" + sub
                                         + "'", i);
                         }
-                    } else if (c == '#') {
-                        int nthDay;
-                        try {
-                            i += 4;
-                            nthDay = Integer.parseInt(s.substring(i));
-                            if (nthDay < 1 || nthDay > 5) {
-                                throw new Exception();
-                            }
-                        } catch (Exception e) {
-                            throw new ParseException(
-                                    "A numeric value between 1 and 5 must follow the '#' option",
-                                    i);
-                        }
-                        addNthDayOfWeek(sval, nthDay);
-                    } else if (c == 'L') {
-                        lastDayOfWeek = true;
-                        i++;
                     }
+                    i += 3;
+                    incr = 1;
+                    if (i < s.length()) {
+                        if (s.charAt(i) != '/') {
+                            throw new ParseException(
+                                    "Illegal characters after value: '" + s.substring(i) + "'", i);
+                        }
+                        ValueSet vs = parseIncrement(s, i + 1, type);
+                        incr = vs.value;
+                        i = vs.pos;
+                    }
+                } else if (type == DAY_OF_WEEK && c == '#') {
+                    int nthDay;
+                    try {
+                        i++;
+                        nthDay = Integer.parseInt(s.substring(i));
+                        if (nthDay < 1 || nthDay > 5) {
+                            throw new Exception();
+                        }
+                    } catch (Exception e) {
+                        throw new ParseException(
+                                "A numeric value between 1 and 5 must follow the '#' option",
+                                i);
+                    }
+                    addNthDayOfWeek(sval, nthDay);
+                    i = s.length();
+                } else if (type == DAY_OF_WEEK && c == 'L') {
+                    lastDayOfWeek = true;
+                    i++;
+                    if (i < s.length()) {
+                        throw new ParseException(
+                                "Illegal characters after value: '" + s.substring(i) + "'", i);
+                    }
+                } else if (c == '/') {
+                    ValueSet vs = parseIncrement(s, i + 1, type);
+                    incr = vs.value;
+                    i = vs.pos;
+                } else {
+                    throw new ParseException(
+                            "Illegal characters after value: '" + s.substring(i) + "'", i);
                 }
-
-            } else {
-                throw new ParseException(
-                        "Illegal characters for this position: '" + sub + "'",
-                        i);
-            }
-            if (eval != -1) {
-                incr = 1;
             }
             addToSet(sval, eval, incr, type);
-            return (i + 3);
+            return i;
         }
 
         if (c == '?') {
@@ -707,36 +739,23 @@ public final class CronExpression implements Serializable, Cloneable {
         }
 
         if (c == '*' || c == '/') {
-            if (c == '*' && (i + 1) >= s.length()) {
-                addToSet(ALL_SPEC_INT, -1, incr, type);
-                return i + 1;
-            } else if (c == '/'
-                    && ((i + 1) >= s.length() || s.charAt(i + 1) == ' ' || s
-                            .charAt(i + 1) == '\t')) { 
+            if (c == '*') {
+                if ((i + 1) >= s.length()) {
+                    addToSet(ALL_SPEC_INT, -1, incr, type);
+                    return i + 1;
+                }
+                i++;
+                c = s.charAt(i);
+                if (c != '/') {
+                    throw new ParseException("Unexpected character '" + c + "' after '*'", i);
+                }
+            }
+            if ((i + 1) >= s.length() || s.charAt(i + 1) == ' ' || s.charAt(i + 1) == '\t') {
                 throw new ParseException("'/' must be followed by an integer.", i);
-            } else if (c == '*') {
-                i++;
             }
-            c = s.charAt(i);
-            if (c == '/') { // is an increment specified?
-                i++;
-                if (i >= s.length()) {
-                    throw new ParseException("Unexpected end of string.", i);
-                }
-
-                incr = getNumericValue(s, i);
-
-                i++;
-                if (incr > 10) {
-                    i++;
-                }
-                checkIncrementRange(incr, type, i);
-            } else {
-                incr = 1;
-            }
-
-            addToSet(ALL_SPEC_INT, -1, incr, type);
-            return i;
+            ValueSet vs = parseIncrement(s, i + 1, type);
+            addToSet(ALL_SPEC_INT, -1, vs.value, type);
+            return vs.pos;
         } else if (c == 'L') {
 
             if(type < DAY_OF_MONTH)
@@ -808,6 +827,35 @@ public final class CronExpression implements Serializable, Cloneable {
         } else if (incr > 12 && (type == MONTH)) {
             throw new ParseException("Increment >= 12 : " + incr, idxPos);
         }
+    }
+
+    private ValueSet parseIncrement(String s, int start, int type) throws ParseException {
+        if (start >= s.length()) {
+            throw new ParseException("'/' must be followed by an integer.", start);
+        }
+        int end = start;
+        while (end < s.length() && s.charAt(end) >= '0' && s.charAt(end) <= '9') {
+            end++;
+        }
+        if (end == start) {
+            throw new ParseException("'/' must be followed by an integer.", start);
+        }
+        if (end < s.length()) {
+            throw new ParseException("Illegal characters after increment: '"
+                    + s.substring(end) + "'", end);
+        }
+        int incr;
+        try {
+            incr = Integer.parseInt(s.substring(start, end));
+        } catch (NumberFormatException e) {
+            throw new ParseException("Invalid increment value: '"
+                    + s.substring(start, end) + "'", start);
+        }
+        checkIncrementRange(incr, type, end);
+        ValueSet val = new ValueSet();
+        val.value = incr;
+        val.pos = end;
+        return val;
     }
 
     protected int checkNext(int pos, String s, int val, int type)
@@ -893,25 +941,9 @@ public final class CronExpression implements Serializable, Cloneable {
                 i = vs.pos;
             }
             if (i < s.length() && ((c = s.charAt(i)) == '/')) {
-                i++;
-                c = s.charAt(i);
-                int v2 = Integer.parseInt(String.valueOf(c));
-                i++;
-                if (i >= s.length()) {
-                    addToSet(val, end, v2, type);
-                    return i;
-                }
-                c = s.charAt(i);
-                if (c >= '0' && c <= '9') {
-                    ValueSet vs = getValue(v2, s, i);
-                    int v3 = vs.value;
-                    addToSet(val, end, v3, type);
-                    i = vs.pos;
-                    return i;
-                } else {
-                    addToSet(val, end, v2, type);
-                    return i;
-                }
+                ValueSet vs = parseIncrement(s, i + 1, type);
+                addToSet(val, end, vs.value, type);
+                return vs.pos;
             } else {
                 addToSet(val, end, 1, type);
                 return i;
@@ -919,35 +951,12 @@ public final class CronExpression implements Serializable, Cloneable {
         }
 
         if (c == '/') {
-            if ((i + 1) >= s.length() || s.charAt(i + 1) == ' ' || s.charAt(i + 1) == '\t') {
-                throw new ParseException("'/' must be followed by an integer.", i);
-            }
-
-            i++;
-            c = s.charAt(i);
-            int v2 = Integer.parseInt(String.valueOf(c));
-            i++;
-            if (i >= s.length()) {
-                checkIncrementRange(v2, type, i);
-                addToSet(val, end, v2, type);
-                return i;
-            }
-            c = s.charAt(i);
-            if (c >= '0' && c <= '9') {
-                ValueSet vs = getValue(v2, s, i);
-                int v3 = vs.value;
-                checkIncrementRange(v3, type, i);
-                addToSet(val, end, v3, type);
-                i = vs.pos;
-                return i;
-            } else {
-                throw new ParseException("Unexpected character '" + c + "' after '/'", i);
-            }
+            ValueSet vs = parseIncrement(s, i + 1, type);
+            addToSet(val, end, vs.value, type);
+            return vs.pos;
         }
 
-        addToSet(val, end, 0, type);
-        i++;
-        return i;
+        throw new ParseException("Unexpected character '" + c + "' at position " + i, i);
     }
 
     public String getCronExpression() {
@@ -1238,7 +1247,7 @@ public final class CronExpression implements Serializable, Cloneable {
         }
         ValueSet val = new ValueSet();
         
-        val.pos = (i < s.length()) ? i : i + 1;
+        val.pos = i;
         val.value = Integer.parseInt(s1.toString());
         return val;
     }

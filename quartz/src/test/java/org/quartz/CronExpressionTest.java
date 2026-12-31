@@ -814,6 +814,56 @@ public class CronExpressionTest extends SerializationTestSupport {
         assertFalse(CronExpression.isValidExpression("L 30 * * * ?"));
     }
 
+    // Issue #732
+    @Test
+    void testNamedMonthAndDayOfWeekIncrementsMatchNumericForm() throws Exception {
+        assertEquals(
+                new CronExpression("0 0 19 1 6/3 ?").getExpressionSummary(),
+                new CronExpression("0 0 19 1 JUN/3 ?").getExpressionSummary());
+        assertEquals(
+                new CronExpression("0 0 19 1 6-12/2 ?").getExpressionSummary(),
+                new CronExpression("0 0 19 1 JUN-DEC/2 ?").getExpressionSummary());
+        assertEquals(
+                new CronExpression("0 0 19 ? * 2/3").getExpressionSummary(),
+                new CronExpression("0 0 19 ? * MON/3").getExpressionSummary());
+        assertEquals(
+                new CronExpression("0 0 19 ? * 2-6/2").getExpressionSummary(),
+                new CronExpression("0 0 19 ? * MON-FRI/2").getExpressionSummary());
+    }
+
+    // Issues #776, #534, #254
+    @Test
+    void testMalformedTrailingCharactersAreRejected() {
+        String[] invalidExpressions = {
+                "0 0 13 ? * MONDAY",
+                "0 0 13 ? * MON12345",
+                "0 0 13 ? * MONabc-THURS345",
+                "0 0 13 ? * MONabc,WEDSfdd,SUN345",
+                "0 0 13 ? FEB MON123",
+                "0 0 13 ? FEB123 MON",
+                "0 15 10 ? * MON-Fri_BATMAN",
+                "10 59 4RR * * ?",
+                "10 59 4R * * ?",
+                "0 15 10 ? * MON#2X",
+                "0 15 10 L-1WX * ? 2010",
+                "0 15 10 4WX * ? 2010",
+                "0 0 0 1 JUN/3X ?",
+                "0 0 0 1 1 ? 2020/2X"
+        };
+        for (String expression : invalidExpressions) {
+            assertFalse(CronExpression.isValidExpression(expression),
+                    "Expected expression to be invalid: " + expression);
+        }
+    }
+
+    // Issue #832
+    @Test
+    void testInternalWildcardValuesAreNotAcceptedAsInput() {
+        assertFalse(CronExpression.isValidExpression("99 24 15 ? * *"));
+        assertFalse(CronExpression.isValidExpression("98 24 15 ? * *"));
+        assertTrue(CronExpression.isValidExpression("0 0 15 ? * *"));
+    }
+
     @Test
     public void test1420() throws Exception {
 
