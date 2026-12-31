@@ -20,11 +20,16 @@ import org.junit.jupiter.api.Test;
 import org.quartz.*;
 import org.quartz.impl.StdSchedulerFactory;
 import org.quartz.impl.matchers.GroupMatcher;
+import org.quartz.plugins.xml.FileScanJob;
+import org.quartz.plugins.xml.XMLSchedulingDataProcessorPlugin;
 import org.quartz.simpl.CascadingClassLoadHelper;
 import org.quartz.spi.ClassLoadHelper;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class XMLSchedulingDataProcessorPluginTest  implements TriggerListener {
 
@@ -43,6 +48,43 @@ public class XMLSchedulingDataProcessorPluginTest  implements TriggerListener {
             latch.await(1, TimeUnit.MINUTES);
 
             assert(jobRan);
+        } finally {
+            if (scheduler != null)
+                scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void testStartWithScanningDisabledRemovesStaleScanJob() throws Exception {
+        Scheduler scheduler = null;
+        try {
+            scheduler = new StdSchedulerFactory("org/quartz/xml/quartz-test.properties").getScheduler();
+
+            String jobTriggerName = "JobSchedulingDataLoaderPlugin_jobInitializer_simple-job-trigger-no-repeat_xml";
+            JobKey jobKey = JobKey.jobKey(jobTriggerName, "JobSchedulingDataLoaderPlugin");
+            TriggerKey triggerKey = TriggerKey.triggerKey(jobTriggerName, "JobSchedulingDataLoaderPlugin");
+
+            scheduler.scheduleJob(
+                    JobBuilder.newJob(FileScanJob.class).withIdentity(jobKey).build(),
+                    TriggerBuilder.newTrigger().withIdentity(triggerKey)
+                            .withSchedule(SimpleScheduleBuilder.simpleSchedule()
+                                    .withIntervalInSeconds(5).repeatForever())
+                            .build());
+
+            assertTrue(scheduler.checkExists(triggerKey));
+            assertTrue(scheduler.checkExists(jobKey));
+
+            XMLSchedulingDataProcessorPlugin plugin = new XMLSchedulingDataProcessorPlugin();
+            plugin.setFileNames("org/quartz/xml/simple-job-trigger-no-repeat.xml");
+            plugin.setScanInterval(0);
+
+            ClassLoadHelper classLoadHelper = new CascadingClassLoadHelper();
+            classLoadHelper.initialize();
+            plugin.initialize("jobInitializer", scheduler, classLoadHelper);
+            plugin.start();
+
+            assertFalse(scheduler.checkExists(triggerKey));
+            assertFalse(scheduler.checkExists(jobKey));
         } finally {
             if (scheduler != null)
                 scheduler.shutdown();
