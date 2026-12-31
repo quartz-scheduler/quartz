@@ -219,13 +219,13 @@ public class XMLSchedulingDataProcessorPlugin
                 while (iterator.hasNext()) {
                     JobFile jobFile = iterator.next();
 
+                    String jobTriggerName = buildJobTriggerName(jobFile.getFileBasename());
+                    TriggerKey tKey = new TriggerKey(jobTriggerName, JOB_INITIALIZATION_PLUGIN_NAME);
+
+                    // remove preexisting job/trigger, if any
+                    getScheduler().unscheduleJob(tKey);
+
                     if (scanInterval > 0) {
-                        String jobTriggerName = buildJobTriggerName(jobFile.getFileBasename());
-                        TriggerKey tKey = new TriggerKey(jobTriggerName, JOB_INITIALIZATION_PLUGIN_NAME);
-
-                        // remove preexisting job/trigger, if any
-                        getScheduler().unscheduleJob(tKey);
-
                         JobDetail job = newJob().withIdentity(jobTriggerName, JOB_INITIALIZATION_PLUGIN_NAME).ofType(FileScanJob.class)
                             .usingJobData(FileScanJob.FILE_NAME, jobFile.getFileName())
                             .usingJobData(FileScanJob.FILE_SCAN_LISTENER_NAME, JOB_INITIALIZATION_PLUGIN_NAME + '_' + getName())
