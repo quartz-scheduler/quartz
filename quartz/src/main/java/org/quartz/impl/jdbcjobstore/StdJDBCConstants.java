@@ -82,7 +82,7 @@ public interface StdJDBCConstants extends Constants {
         + COL_SCHEDULER_NAME + " = " + SCHED_NAME_SUBST
         + " AND NOT ("
         + COL_MISFIRE_INSTRUCTION + " = " + Trigger.MISFIRE_INSTRUCTION_IGNORE_MISFIRE_POLICY + ") AND " 
-        + COL_NEXT_FIRE_TIME + " < ? "
+        + COL_NEXT_FIRE_TIME + " >= 0 AND " + COL_NEXT_FIRE_TIME + " < ? "
         + "ORDER BY " + COL_NEXT_FIRE_TIME + " ASC, " + COL_PRIORITY + " DESC";
     
     String SELECT_TRIGGERS_IN_STATE = "SELECT "
@@ -96,7 +96,7 @@ public interface StdJDBCConstants extends Constants {
         + TABLE_PREFIX_SUBST + TABLE_TRIGGERS + " WHERE "
         + COL_SCHEDULER_NAME + " = " + SCHED_NAME_SUBST + " AND NOT ("
         + COL_MISFIRE_INSTRUCTION + " = " + Trigger.MISFIRE_INSTRUCTION_IGNORE_MISFIRE_POLICY + ") AND " 
-        + COL_NEXT_FIRE_TIME + " < ? AND " + COL_TRIGGER_STATE + " = ? "
+        + COL_NEXT_FIRE_TIME + " >= 0 AND " + COL_NEXT_FIRE_TIME + " < ? AND " + COL_TRIGGER_STATE + " = ? "
         + "ORDER BY " + COL_NEXT_FIRE_TIME + " ASC, " + COL_PRIORITY + " DESC";
 
     String COUNT_MISFIRED_TRIGGERS_IN_STATE = "SELECT COUNT("
@@ -104,7 +104,7 @@ public interface StdJDBCConstants extends Constants {
         + TABLE_PREFIX_SUBST + TABLE_TRIGGERS + " WHERE "
         + COL_SCHEDULER_NAME + " = " + SCHED_NAME_SUBST + " AND NOT ("
         + COL_MISFIRE_INSTRUCTION + " = " + Trigger.MISFIRE_INSTRUCTION_IGNORE_MISFIRE_POLICY + ") AND " 
-        + COL_NEXT_FIRE_TIME + " < ? " 
+        + COL_NEXT_FIRE_TIME + " >= 0 AND " + COL_NEXT_FIRE_TIME + " < ? "
         + "AND " + COL_TRIGGER_STATE + " = ?";
     
     String SELECT_HAS_MISFIRED_TRIGGERS_IN_STATE = "SELECT "
@@ -112,7 +112,7 @@ public interface StdJDBCConstants extends Constants {
         + TABLE_PREFIX_SUBST + TABLE_TRIGGERS + " WHERE "
         + COL_SCHEDULER_NAME + " = " + SCHED_NAME_SUBST + " AND NOT ("
         + COL_MISFIRE_INSTRUCTION + " = " + Trigger.MISFIRE_INSTRUCTION_IGNORE_MISFIRE_POLICY + ") AND " 
-        + COL_NEXT_FIRE_TIME + " < ? " 
+        + COL_NEXT_FIRE_TIME + " >= 0 AND " + COL_NEXT_FIRE_TIME + " < ? "
         + "AND " + COL_TRIGGER_STATE + " = ? "
         + "ORDER BY " + COL_NEXT_FIRE_TIME + " ASC, " + COL_PRIORITY + " DESC";
 
@@ -124,6 +124,7 @@ public interface StdJDBCConstants extends Constants {
         + " WHERE "
         + COL_SCHEDULER_NAME + " = " + SCHED_NAME_SUBST + " AND NOT ("
         + COL_MISFIRE_INSTRUCTION + " = " + Trigger.MISFIRE_INSTRUCTION_IGNORE_MISFIRE_POLICY + ") AND " 
+        + COL_NEXT_FIRE_TIME + " >= 0 AND "
         + COL_NEXT_FIRE_TIME
         + " < ? AND "
         + COL_TRIGGER_GROUP
@@ -594,7 +595,7 @@ public interface StdJDBCConstants extends Constants {
         + COL_NEXT_FIRE_TIME + ", " + COL_PRIORITY + " FROM "
         + TABLE_PREFIX_SUBST + TABLE_TRIGGERS + " WHERE "
         + COL_SCHEDULER_NAME + " = " + SCHED_NAME_SUBST
-        + " AND " + COL_TRIGGER_STATE + " = ? AND " + COL_NEXT_FIRE_TIME + " <= ? " 
+        + " AND " + COL_TRIGGER_STATE + " = ? AND " + COL_NEXT_FIRE_TIME + " >= 0 AND " + COL_NEXT_FIRE_TIME + " <= ? "
         + "AND (" + COL_MISFIRE_INSTRUCTION + " = -1 OR (" +COL_MISFIRE_INSTRUCTION+ " <> -1 AND "+ COL_NEXT_FIRE_TIME + " >= ?)) "
         + "ORDER BY "+ COL_NEXT_FIRE_TIME + " ASC, " + COL_PRIORITY + " DESC";
     

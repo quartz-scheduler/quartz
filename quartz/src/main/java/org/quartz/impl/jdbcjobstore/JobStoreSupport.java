@@ -1700,7 +1700,9 @@ public abstract class JobStoreSupport implements JobStore, Constants {
 
                     for(OperableTrigger trigger: trigs) {
                         trigger.updateWithNewCalendar(calendar, getMisfireThreshold(), getSchedulingTime());
-                        storeTrigger(conn, trigger, null, true, STATE_WAITING, false, false);
+                        String state = trigger.getNextFireTime() == null
+                                ? STATE_COMPLETE : STATE_WAITING;
+                        storeTrigger(conn, trigger, null, true, state, false, false);
                     }
                 }
             } else {

@@ -37,8 +37,10 @@ import java.util.stream.Stream;
 
 import org.quartz.Trigger.TriggerState;
 import org.quartz.impl.JobDetailImpl;
+import org.quartz.impl.calendar.AnnualCalendar;
 import org.quartz.impl.jdbcjobstore.JobStoreSupport;
 import org.quartz.impl.matchers.GroupMatcher;
+import org.quartz.impl.triggers.CronTriggerImpl;
 import org.quartz.impl.triggers.SimpleTriggerImpl;
 import org.quartz.simpl.CascadingClassLoadHelper;
 import org.quartz.spi.ClassLoadHelper;
@@ -846,6 +848,98 @@ public abstract class AbstractJobStoreTest  {
         assertTrue(reloadedSimple instanceof SimpleTrigger);
         assertEquals(3, ((SimpleTrigger) reloadedSimple).getRepeatCount());
         assertEquals(60_000L, ((SimpleTrigger) reloadedSimple).getRepeatInterval());
+    }
+
+    /**
+     * Updating a calendar so that it excludes all remaining fire times of a
+     * finite trigger must mark the trigger complete rather than persist it as
+     * waiting with a null/-1 next fire time, which would make it look misfired.
+     *
+     * @see <a href="https://github.com/quartz-scheduler/quartz/issues/488">#488</a>
+     */
+    @Test
+    void testCalendarUpdateExcludingAllFireTimesCompletesTriggerAndCanReviveIt() throws Exception {
+        java.util.TimeZone utc = java.util.TimeZone.getTimeZone("UTC");
+        int year = java.util.Calendar.getInstance(utc).get(java.util.Calendar.YEAR) + 2;
+
+        java.util.Calendar startCal = java.util.Calendar.getInstance(utc);
+        startCal.clear();
+        startCal.set(year, java.util.Calendar.JANUARY, 15, 0, 0, 0);
+        java.util.Calendar fireCal = java.util.Calendar.getInstance(utc);
+        fireCal.clear();
+        fireCal.set(year, java.util.Calendar.JANUARY, 15, 12, 0, 0);
+        java.util.Calendar endCal = java.util.Calendar.getInstance(utc);
+        endCal.clear();
+        endCal.set(year, java.util.Calendar.JANUARY, 15, 12, 30, 0);
+        Date fireTime = fireCal.getTime();
+
+        String calendarName = "calendarUpdateNoFireTimes";
+        this.fJobStore.storeCalendar(calendarName, new AnnualCalendar(utc), false, false);
+
+        CronTriggerImpl trigger = new CronTriggerImpl();
+        trigger.setName("calendarCronTrigger");
+        trigger.setGroup("calendarGroup");
+        trigger.setJobName(this.fJobDetail.getName());
+        trigger.setJobGroup(this.fJobDetail.getGroup());
+        trigger.setCronExpression("0 0 12 * * ?");
+        trigger.setTimeZone(utc);
+        trigger.setStartTime(startCal.getTime());
+        trigger.setEndTime(endCal.getTime());
+        trigger.setCalendarName(calendarName);
+        trigger.setMisfireInstruction(CronTrigger.MISFIRE_INSTRUCTION_FIRE_ONCE_NOW);
+        assertEquals(fireTime, trigger.computeFirstFireTime(new AnnualCalendar(utc)));
+        this.fJobStore.storeTrigger(trigger, false);
+        assertEquals(TriggerState.NORMAL, this.fJobStore.getTriggerState(trigger.getKey()));
+
+        AnnualCalendar excludedCalendar = new AnnualCalendar(utc);
+        java.util.Calendar excludedDay = java.util.Calendar.getInstance(utc);
+        excludedDay.clear();
+        excludedDay.set(year, java.util.Calendar.JANUARY, 15, 0, 0, 0);
+        excludedCalendar.setDayExcluded(excludedDay, true);
+        this.fJobStore.storeCalendar(calendarName, excludedCalendar, true, true);
+
+        OperableTrigger updated = this.fJobStore.retrieveTrigger(trigger.getKey());
+        assertNotNull(updated);
+        assertNull(updated.getNextFireTime());
+        assertEquals(TriggerState.COMPLETE, this.fJobStore.getTriggerState(trigger.getKey()));
+
+        applyMisfires(this.fJobStore, fireTime.getTime());
+        assertTrue(this.fJobStore.acquireNextTriggers(fireTime.getTime(), 1, 0L).isEmpty());
+        updated = this.fJobStore.retrieveTrigger(trigger.getKey());
+        assertNotNull(updated);
+        assertNull(updated.getNextFireTime());
+        assertEquals(TriggerState.COMPLETE, this.fJobStore.getTriggerState(trigger.getKey()));
+
+        this.fJobStore.storeCalendar(calendarName, new AnnualCalendar(utc), true, true);
+        OperableTrigger revived = this.fJobStore.retrieveTrigger(trigger.getKey());
+        assertNotNull(revived);
+        assertEquals(fireTime, revived.getNextFireTime());
+        assertEquals(TriggerState.NORMAL, this.fJobStore.getTriggerState(trigger.getKey()));
+    }
+
+    /**
+     * A waiting trigger with no next fire time is persisted as -1 in JDBC.
+     * That sentinel must not be treated as a misfired timestamp.
+     *
+     * @see <a href="https://github.com/quartz-scheduler/quartz/issues/488">#488</a>
+     */
+    @Test
+    void testWaitingTriggerWithoutNextFireTimeIsNotMisfired() throws Exception {
+        SimpleTriggerImpl trigger = new SimpleTriggerImpl(
+                "noNextFireTime", "calendarGroup",
+                this.fJobDetail.getName(), this.fJobDetail.getGroup(),
+                new Date(System.currentTimeMillis() + 100_000L), null, 0, 0L);
+        trigger.setMisfireInstruction(SimpleTrigger.MISFIRE_INSTRUCTION_FIRE_NOW);
+        trigger.setNextFireTime(null);
+        this.fJobStore.storeTrigger(trigger, false);
+
+        applyMisfires(this.fJobStore, System.currentTimeMillis() + 200_000L);
+        assertTrue(this.fJobStore.acquireNextTriggers(System.currentTimeMillis() + 200_000L, 1, 0L).isEmpty());
+
+        OperableTrigger stored = this.fJobStore.retrieveTrigger(trigger.getKey());
+        assertNotNull(stored);
+        assertNull(stored.getNextFireTime());
+        assertEquals(TriggerState.NORMAL, this.fJobStore.getTriggerState(trigger.getKey()));
     }
 
     @Test
