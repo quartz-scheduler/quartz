@@ -36,6 +36,7 @@ import org.quartz.RRuleTrigger;
 import org.quartz.TriggerBuilder;
 
 import static org.quartz.integrations.tests.TrackingJob.SCHEDULED_TIMES_KEY;
+import static org.quartz.integrations.tests.TrackingJob.awaitScheduledTimes;
 
 /**
  * An integration test for the Quartz JDBC (DERBY) scheduler with an
@@ -54,16 +55,13 @@ public class QuartzDerbyRRuleTriggerTest extends QuartzDerbyTestSupport {
         JobDetail jobDetail = JobBuilder.newJob(TrackingJob.class).withIdentity("test").build();
         scheduler.scheduleJob(jobDetail, trigger);
 
-        for (int i = 0; i < 20 && scheduledTimes.size() < 3; i++) {
-            Thread.sleep(500);
-        }
-        assertThat(scheduledTimes, hasSize(greaterThanOrEqualTo(3)));
+        List<Long> times = awaitScheduledTimes(scheduledTimes, 3);
+        assertThat(times, hasSize(greaterThanOrEqualTo(3)));
 
-        Long[] times = scheduledTimes.toArray(new Long[scheduledTimes.size()]);
-        long baseline = times[0];
+        long baseline = times.get(0);
         assertThat(baseline % 1000, is(0L));
-        for (int i = 1; i < times.length; i++) {
-            assertThat(times[i], is(baseline + TimeUnit.SECONDS.toMillis(i)));
+        for (int i = 1; i < times.size(); i++) {
+            assertThat(times.get(i), is(baseline + TimeUnit.SECONDS.toMillis(i)));
         }
     }
 }
