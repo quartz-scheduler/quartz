@@ -150,6 +150,44 @@ class PropertySettingJobFactoryTest  {
     }
 
     @Test
+    void testSetBeanPropsInheritedSetter() throws SchedulerException {
+        JobDataMap jobDataMap = new JobDataMap();
+        jobDataMap.put("inheritedValue", "inherited");
+
+        TestBean myBean = new TestBean();
+        factory.setBeanProps(myBean, jobDataMap);
+
+        assertEquals("inherited", myBean.getInheritedValue());
+    }
+
+    @Test
+    void testSetBeanPropsIgnoresStaticSetter() {
+        JobDataMap jobDataMap = new JobDataMap();
+        jobDataMap.put("staticValue", "ignored");
+
+        try {
+            factory.setBeanProps(new TestBean(), jobDataMap);
+            fail();
+        } catch (SchedulerException ignore) {
+            // static methods are not property setters
+        }
+        assertNull(TestBean.getStaticValue());
+    }
+
+    @Test
+    void testSetBeanPropsIgnoresNonVoidSetter() {
+        JobDataMap jobDataMap = new JobDataMap();
+        jobDataMap.put("nonVoidValue", "ignored");
+
+        try {
+            factory.setBeanProps(new TestBean(), jobDataMap);
+            fail();
+        } catch (SchedulerException ignore) {
+            // non-void methods are not property setters
+        }
+    }
+
+    @Test
     void testSetBeanPropsFromStrings() throws SchedulerException {
         JobDataMap jobDataMap = new JobDataMap();
         jobDataMap.put("intValue", "1");
@@ -174,7 +212,29 @@ class PropertySettingJobFactoryTest  {
         assertEquals((byte)6, myBean.getByteValue());
     }
 
-    private static final class TestBean {
+    private static class BaseTestBean {
+        private String inheritedValue;
+        private static String staticValue;
+
+        public String getInheritedValue() {
+            return inheritedValue;
+        }
+
+        public void setInheritedValue(String inheritedValue) {
+            this.inheritedValue = inheritedValue;
+        }
+
+        public static String getStaticValue() {
+            return staticValue;
+        }
+
+        @SuppressWarnings("unused")
+        public static void setStaticValue(String staticValue) {
+            BaseTestBean.staticValue = staticValue;
+        }
+    }
+
+    private static final class TestBean extends BaseTestBean {
         private int intValue;
         private long longValue;
         private float floatValue;
@@ -273,6 +333,11 @@ class PropertySettingJobFactoryTest  {
         @SuppressWarnings("unused")
         public void setShortValue(short shortValue) {
             this.shortValue = shortValue;
+        }
+
+        @SuppressWarnings("unused")
+        public String setNonVoidValue(String nonVoidValue) {
+            return nonVoidValue;
         }
     }
 }
