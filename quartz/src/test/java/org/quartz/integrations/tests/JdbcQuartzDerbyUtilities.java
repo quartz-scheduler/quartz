@@ -45,7 +45,7 @@ public final class JdbcQuartzDerbyUtilities {
             .getLogger(JdbcQuartzDerbyUtilities.class);
 
     private static final String DATABASE_DRIVER_CLASS = "org.apache.derby.jdbc.ClientDriver";
-    public static final String DATABASE_PORT = System.getProperty("test.databasePort", "1527");;
+    public static final String DATABASE_PORT = resolveDatabasePort();
     public static final String DATABASE_CONNECTION_PREFIX;
 
     private static final List<String> DATABASE_SETUP_STATEMENTS;
@@ -53,6 +53,17 @@ public final class JdbcQuartzDerbyUtilities {
     private static final String DERBY_DIRECTORY;
 
     private final static Properties PROPS = new Properties();
+
+    private static String resolveDatabasePort() {
+        int basePort = Integer.parseInt(System.getProperty("test.databasePort", "1527"));
+        // Use a per-process offset so parallel Gradle test forks do not bind the
+        // same Derby network server port.
+        int offset = (int) (ProcessHandle.current().pid() % 1000);
+        if (basePort + offset > 65535) {
+            offset = 0;
+        }
+        return String.valueOf(basePort + offset);
+    }
 
     static {
         String derbyDirectory;
@@ -160,20 +171,27 @@ public final class JdbcQuartzDerbyUtilities {
     }
 
     public static void createDatabase() throws SQLException {
-
-        File derbyDirectory = new File(DERBY_DIRECTORY);
-        delete(derbyDirectory);
-
-    	Connection conn = DriverManager.getConnection(DATABASE_CONNECTION_PREFIX ,PROPS);
+        Connection conn = DriverManager.getConnection(DATABASE_CONNECTION_PREFIX, PROPS);
         try {
-            Statement statement = conn.createStatement();
-            for (String command : DATABASE_SETUP_STATEMENTS) {
-                statement.addBatch(command);
+            dropTables(conn);
+            try (Statement statement = conn.createStatement()) {
+                for (String command : DATABASE_SETUP_STATEMENTS) {
+                    statement.addBatch(command);
+                }
+                statement.executeBatch();
             }
-            statement.executeBatch();
-        }
-        finally {
+        } finally {
             conn.close();
+        }
+    }
+
+    private static void dropTables(Connection conn) {
+        for (String command : DATABASE_TEARDOWN_STATEMENTS) {
+            try (Statement statement = conn.createStatement()) {
+                statement.executeUpdate(command);
+            } catch (SQLException ignored) {
+                // The table may not exist yet on the first run or after teardown.
+            }
         }
     }
 
@@ -211,20 +229,16 @@ public final class JdbcQuartzDerbyUtilities {
 	}
 	
     public static void destroyDatabase() throws SQLException {
-    	Connection conn = DriverManager.getConnection(DATABASE_CONNECTION_PREFIX ,PROPS);
+        Connection conn = DriverManager.getConnection(DATABASE_CONNECTION_PREFIX, PROPS);
         try {
-            Statement statement = conn.createStatement();
-            for (String command : DATABASE_TEARDOWN_STATEMENTS) {
-                statement.addBatch(command);
-            }
-            statement.executeBatch();
-        }
-        finally {
+            dropTables(conn);
+        } finally {
             conn.close();
         }
+    }
 
-        File derbyDirectory = new File(DERBY_DIRECTORY);
-        delete(derbyDirectory);
+    static void deleteDatabaseDirectory() {
+        delete(new File(DERBY_DIRECTORY));
     }
 
     static class DerbyConnectionProvider implements ConnectionProvider {

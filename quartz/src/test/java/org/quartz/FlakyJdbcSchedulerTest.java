@@ -178,7 +178,6 @@ public class FlakyJdbcSchedulerTest extends AbstractSchedulerTest {
         public void shutdown() throws SQLException {
             DBConnectionManager.getInstance().shutdown(delegateName);
             JdbcQuartzTestUtilities.destroyDatabase(delegateName, DatabaseType.DERBY);
-            JdbcQuartzTestUtilities.shutdownDatabase(delegateName, DatabaseType.DERBY);
         }
 
         @Override

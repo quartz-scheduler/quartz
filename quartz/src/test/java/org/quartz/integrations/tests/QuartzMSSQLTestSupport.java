@@ -53,7 +53,11 @@ public class QuartzMSSQLTestSupport extends QuartzMemoryTestSupport {
 
     @AfterAll
     public static void shutdownDb() throws Exception {
-        JdbcQuartzTestUtilities.shutdownDatabase(DATABASE_TYPE.name(),DATABASE_TYPE);
+        try {
+            JdbcQuartzTestUtilities.shutdownDatabase(DATABASE_TYPE.name(), DATABASE_TYPE);
+        } finally {
+            JdbcQuartzTestUtilities.stopTestContainers();
+        }
         LOG.info("Database shutdown.");
     }
 

@@ -17,9 +17,13 @@
 package org.quartz.impl.jdbcjobstore;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -54,6 +58,9 @@ public final class JdbcQuartzTestUtilities {
     }
 
     private static final Map<DatabaseType, List<String>> DATABASE_SETUP_SCRIPTS = new EnumMap<>(DatabaseType.class);
+    private static final Object TESTCONTAINERS_LOCK_MONITOR = new Object();
+    private static FileChannel testContainersLockChannel;
+    private static FileLock testContainersLock;
 
     private static List<String> getDatabaseSetupScript(DatabaseType type) {
         return DATABASE_SETUP_SCRIPTS.computeIfAbsent(type, t -> {
@@ -113,6 +120,52 @@ public final class JdbcQuartzTestUtilities {
                 break;
             default:
                 throw new AssertionError("Unsupported database type: " + databaseType);
+        }
+    }
+
+    public static void stopTestContainers() {
+        try {
+            org.testcontainers.jdbc.ContainerDatabaseDriver.killContainers();
+        } finally {
+            releaseTestContainersLock();
+        }
+    }
+
+    private static boolean acquireTestContainersLock() throws SQLException {
+        synchronized (TESTCONTAINERS_LOCK_MONITOR) {
+            if (testContainersLock != null) {
+                return false;
+            }
+            try {
+                File lockFile = new File(System.getProperty("java.io.tmpdir"), "quartz-testcontainers.lock");
+                FileChannel channel = FileChannel.open(lockFile.toPath(),
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                FileLock lock = channel.lock();
+                testContainersLockChannel = channel;
+                testContainersLock = lock;
+                return true;
+            } catch (IOException e) {
+                throw new SQLException("Unable to acquire Testcontainers test lock", e);
+            }
+        }
+    }
+
+    private static void releaseTestContainersLock() {
+        synchronized (TESTCONTAINERS_LOCK_MONITOR) {
+            if (testContainersLock != null) {
+                try {
+                    testContainersLock.release();
+                } catch (IOException ignored) {
+                    // Best effort.
+                }
+                try {
+                    testContainersLockChannel.close();
+                } catch (IOException ignored) {
+                    // Best effort.
+                }
+                testContainersLock = null;
+                testContainersLockChannel = null;
+            }
         }
     }
 
@@ -201,24 +254,32 @@ public final class JdbcQuartzTestUtilities {
         private final Connection conn;
 
         TestContainerEmbeddedConnectionProvider(String jdbcUrl) throws SQLException {
-            this.jdbcUrl = jdbcUrl;
-            this.conn = DriverManager.getConnection(this.jdbcUrl);
+            boolean lockAcquired = acquireTestContainersLock();
+            try {
+                this.jdbcUrl = jdbcUrl;
+                this.conn = DriverManager.getConnection(this.jdbcUrl);
 
-            Statement statement = conn.createStatement();
-            if(jdbcUrl.contains("sqlserver")) {
-                for (String command : getDatabaseSetupScript(DatabaseType.MSSQL)) {
-                    statement.addBatch(command.replace("GO", ";").replace("[enter_db_name_here]", "[master]"));
+                Statement statement = conn.createStatement();
+                if(jdbcUrl.contains("sqlserver")) {
+                    for (String command : getDatabaseSetupScript(DatabaseType.MSSQL)) {
+                        statement.addBatch(command.replace("GO", ";").replace("[enter_db_name_here]", "[master]"));
+                    }
+                } else if(jdbcUrl.contains("mariadb")) {
+                    for (String command : getDatabaseSetupScript(DatabaseType.MARIADB)) {
+                        statement.addBatch(command);
+                    }
+                } else if(jdbcUrl.contains("postgresql")) {
+                    for (String command : getDatabaseSetupScript(DatabaseType.POSTGRES)) {
+                        statement.addBatch(command);
+                    }
                 }
-            } else if(jdbcUrl.contains("mariadb")) {
-                for (String command : getDatabaseSetupScript(DatabaseType.MARIADB)) {
-                    statement.addBatch(command);
+                statement.executeBatch();
+            } catch (SQLException | RuntimeException e) {
+                if (lockAcquired) {
+                    releaseTestContainersLock();
                 }
-            } else if(jdbcUrl.contains("postgresql")) {
-                for (String command : getDatabaseSetupScript(DatabaseType.POSTGRES)) {
-                    statement.addBatch(command);
-                }
+                throw e;
             }
-            statement.executeBatch();
         }
 
         public Connection getConnection() throws SQLException {
