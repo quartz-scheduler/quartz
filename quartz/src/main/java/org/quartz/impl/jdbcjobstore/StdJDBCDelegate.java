@@ -2127,12 +2127,10 @@ public class StdJDBCDelegate implements DriverDelegate, StdJDBCConstants {
             }
             return null;
         } catch (NoRecordFoundException nrfe) {
-            if (isTriggerStillPresent(ps)) {
-                throw nrfe;
-            } else {
-                // QTZ-386 Trigger has been deleted
-                return null;
-            }
+            // QTZ-386 Trigger has been deleted. The extended trigger row can also
+            // be missing while another transaction deletes or replaces the trigger,
+            // even though the base trigger row was visible to the initial select.
+            return null;
         } catch (IOException ioex) {
             throw new JobPersistenceException("Error serializing trigger: " + triggerKey, ioex);
         }
