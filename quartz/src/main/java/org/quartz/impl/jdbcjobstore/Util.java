@@ -31,6 +31,8 @@ import java.sql.Statement;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <p>
@@ -40,6 +42,9 @@ import java.util.Locale;
  * @author <a href="mailto:jeff@binaryfeed.org">Jeffrey Wescott</a>
  */
 public final class Util {
+
+    private static final int RTP_CACHE_MAX_SIZE = 512;
+    private static final ConcurrentHashMap<RtpKey, String> RTP_CACHE = new ConcurrentHashMap<>();
 
     /**
      * Private constructor because this is a pure utility class.
@@ -68,7 +73,55 @@ public final class Util {
      * @return the query, with proper table prefix substituted
      */
     public static String rtp(String query, String tablePrefix, String schedNameLiteral) {
-        return MessageFormat.format(query, new Object[]{tablePrefix, schedNameLiteral});
+        RtpKey key = new RtpKey(query, tablePrefix, schedNameLiteral);
+        String expanded = RTP_CACHE.get(key);
+        if (expanded != null) {
+            return expanded;
+        }
+
+        expanded = MessageFormat.format(query, new Object[]{tablePrefix, schedNameLiteral});
+        if (RTP_CACHE.size() < RTP_CACHE_MAX_SIZE) {
+            String raced = RTP_CACHE.putIfAbsent(key, expanded);
+            if (raced != null) {
+                expanded = raced;
+            }
+        }
+        return expanded;
+    }
+
+    private static final class RtpKey {
+        private final String query;
+        private final String tablePrefix;
+        private final String schedNameLiteral;
+        private final int hashCode;
+
+        private RtpKey(String query, String tablePrefix, String schedNameLiteral) {
+            this.query = query;
+            this.tablePrefix = tablePrefix;
+            this.schedNameLiteral = schedNameLiteral;
+            this.hashCode = 31 * (31 * (query != null ? query.hashCode() : 0)
+                    + (tablePrefix != null ? tablePrefix.hashCode() : 0))
+                    + (schedNameLiteral != null ? schedNameLiteral.hashCode() : 0);
+        }
+
+        @Override
+        public int hashCode() {
+            return hashCode;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof RtpKey)) {
+                return false;
+            }
+            RtpKey other = (RtpKey) obj;
+            return Objects.equals(query, other.query)
+                    && Objects.equals(tablePrefix, other.tablePrefix)
+                    && Objects.equals(schedNameLiteral, other.schedNameLiteral);
+        }
     }
 
     /**
