@@ -90,7 +90,21 @@ public class MSSQLDelegate extends StdJDBCDelegate {
     @Override
     protected String escapeLikeWildcards(String value) {
         // SQL Server also treats '[' as a wildcard (character range)
-        return value.replaceAll("[!%_\\[]", "!$0");
+        final int length = value.length();
+        StringBuilder escaped = null;
+        for (int i = 0; i < length; i++) {
+            char c = value.charAt(i);
+            if (c == '!' || c == '%' || c == '_' || c == '[') {
+                if (escaped == null) {
+                    escaped = new StringBuilder(length + 8);
+                    escaped.append(value, 0, i);
+                }
+                escaped.append('!').append(c);
+            } else if (escaped != null) {
+                escaped.append(c);
+            }
+        }
+        return escaped == null ? value : escaped.toString();
     }
 
     @Override
