@@ -28,6 +28,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.number.OrderingComparison.greaterThanOrEqualTo;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.quartz.JobBuilder;
 import org.quartz.JobDetail;
@@ -44,6 +45,21 @@ import static org.quartz.integrations.tests.TrackingJob.awaitScheduledTimes;
  * {@code QRTZ_RRULE_TRIGGERS} DDL end to end.
  */
 public class QuartzDerbyRRuleTriggerTest extends QuartzDerbyTestSupport {
+    @Test
+    void testClearRemovesRRuleTriggerAndExtension() throws Exception {
+        RRuleTrigger trigger = TriggerBuilder.newTrigger()
+                .withIdentity("clearRrule")
+                .withSchedule(RRuleScheduleBuilder.rruleSchedule("FREQ=DAILY"))
+                .startAt(new java.util.Date(System.currentTimeMillis() + 86_400_000L))
+                .build();
+        JobDetail jobDetail = JobBuilder.newJob(TrackingJob.class).withIdentity("clearRruleJob").build();
+        scheduler.scheduleJob(jobDetail, trigger);
+
+        scheduler.clear();
+
+        assertNull(scheduler.getTrigger(trigger.getKey()));
+    }
+
     @Test
     void testRRuleRepeatCount() throws Exception {
         RRuleTrigger trigger = TriggerBuilder.newTrigger()
