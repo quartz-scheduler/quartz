@@ -16,7 +16,10 @@
  */
 package org.quartz.integrations.tests;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.quartz.Job;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
@@ -29,6 +32,28 @@ import org.quartz.SchedulerException;
  */
 public class TrackingJob implements Job {
     public static String SCHEDULED_TIMES_KEY = "TrackingJob.ScheduledTimes";
+
+    /**
+     * Wait for at least {@code minimumCount} tracked fires, then return a sorted
+     * snapshot of the scheduled fire times. Job executions can complete out of
+     * order on the scheduler thread pool, so callers must not rely on the order
+     * in which jobs append their scheduled fire times.
+     */
+    public static List<Long> awaitScheduledTimes(List<Long> scheduledTimes, int minimumCount)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (scheduledTimes.size() < minimumCount && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+
+        List<Long> snapshot;
+        synchronized (scheduledTimes) {
+            snapshot = new ArrayList<>(scheduledTimes);
+        }
+        Collections.sort(snapshot);
+        return snapshot;
+    }
+
     @Override
     public void execute(JobExecutionContext context) throws JobExecutionException {
         try {

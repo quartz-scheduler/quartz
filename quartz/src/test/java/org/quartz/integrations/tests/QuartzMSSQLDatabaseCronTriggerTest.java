@@ -29,6 +29,7 @@ import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.number.OrderingComparison.greaterThanOrEqualTo;
 import static org.quartz.integrations.tests.TrackingJob.SCHEDULED_TIMES_KEY;
+import static org.quartz.integrations.tests.TrackingJob.awaitScheduledTimes;
 /**
  * A integration test for Quartz MSSQL Database Scheduler with Cron Trigger.
  * 
@@ -46,16 +47,13 @@ public class QuartzMSSQLDatabaseCronTriggerTest extends QuartzMSSQLTestSupport {
         JobDetail jobDetail = JobBuilder.newJob(TrackingJob.class).withIdentity("test").build();
         scheduler.scheduleJob(jobDetail, trigger);
 
-        for (int i = 0; i < 20 && scheduledTimes.size() < 3; i++) {
-          Thread.sleep(500);
-        }
-        assertThat(scheduledTimes, hasSize(greaterThanOrEqualTo(3)));
-        
-        Long[] times = scheduledTimes.toArray(new Long[scheduledTimes.size()]);
-        long baseline = times[0];
+        List<Long> times = awaitScheduledTimes(scheduledTimes, 3);
+        assertThat(times, hasSize(greaterThanOrEqualTo(3)));
+
+        long baseline = times.get(0);
         assertThat(baseline % 1000, is(0L));
-        for (int i = 1; i < times.length; i++) {
-          assertThat(times[i], is(baseline + TimeUnit.SECONDS.toMillis(i)));
+        for (int i = 1; i < times.size(); i++) {
+          assertThat(times.get(i), is(baseline + TimeUnit.SECONDS.toMillis(i)));
         }
     }
 }
