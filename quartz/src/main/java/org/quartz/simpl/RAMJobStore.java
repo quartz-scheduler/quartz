@@ -811,7 +811,12 @@ public class RAMJobStore implements JobStore {
 
                     trig.updateWithNewCalendar(calendar, getMisfireThreshold(), getSchedulingTime());
 
-                    if (removed) {
+                    if (trig.getNextFireTime() == null) {
+                        tw.state = TriggerWrapper.STATE_COMPLETE;
+                    } else if (removed
+                            || tw.state == TriggerWrapper.STATE_WAITING
+                            || tw.state == TriggerWrapper.STATE_COMPLETE) {
+                        tw.state = TriggerWrapper.STATE_WAITING;
                         timeTriggers.add(tw);
                     }
                 }
