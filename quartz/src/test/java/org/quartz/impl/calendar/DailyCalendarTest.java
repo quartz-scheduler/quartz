@@ -17,6 +17,8 @@
 package org.quartz.impl.calendar;
 
 import java.text.ParseException;
+import java.time.Duration;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.TimeZone;
 
@@ -108,6 +110,83 @@ public class DailyCalendarTest extends SerializationTestSupport {
         cal.set(2024, java.util.Calendar.MARCH, 16, 0, 0, 0);
         Date firstFireTime = trigger.computeFirstFireTime(dailyCalendar);
         assertEquals(cal.getTime(), firstFireTime);
+    }
+
+    // Issue #601
+    @Test
+    void testChainedInvertedDailyCalendarsWithNoCommonTimeReturnZero() {
+        TimeZone tz = TimeZone.getTimeZone("UTC");
+        AnnualCalendar annual = new AnnualCalendar();
+        annual.setTimeZone(tz);
+        Calendar excludedDay = Calendar.getInstance(tz);
+        excludedDay.clear();
+        excludedDay.set(1990, Calendar.JUNE, 23, 12, 0, 0);
+        annual.setDayExcluded((Calendar) excludedDay.clone(), true);
+
+        DailyCalendar first = new DailyCalendar(annual, "06:00", "07:00");
+        first.setTimeZone(tz);
+        first.setInvertTimeRange(true);
+
+        DailyCalendar second = new DailyCalendar(first, "09:00", "10:00");
+        second.setTimeZone(tz);
+        second.setInvertTimeRange(true);
+
+        Calendar now = Calendar.getInstance(tz);
+        now.clear();
+        now.set(2024, Calendar.JUNE, 23, 12, 0, 0);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> assertEquals(0L, second.getNextIncludedTime(now.getTimeInMillis())));
+    }
+
+    // Issue #601
+    @Test
+    void testChainedInvertedDailyCalendarsWithOverlapFindNextIncludedTime() {
+        TimeZone tz = TimeZone.getTimeZone("UTC");
+        AnnualCalendar annual = new AnnualCalendar();
+        annual.setTimeZone(tz);
+        Calendar excludedDay = Calendar.getInstance(tz);
+        excludedDay.clear();
+        excludedDay.set(2024, Calendar.JUNE, 23, 12, 0, 0);
+        annual.setDayExcluded((Calendar) excludedDay.clone(), true);
+
+        DailyCalendar first = new DailyCalendar(annual, "06:00", "10:00");
+        first.setTimeZone(tz);
+        first.setInvertTimeRange(true);
+
+        DailyCalendar second = new DailyCalendar(first, "09:00", "11:00");
+        second.setTimeZone(tz);
+        second.setInvertTimeRange(true);
+
+        Calendar query = Calendar.getInstance(tz);
+        query.clear();
+        query.set(2024, Calendar.JUNE, 23, 8, 0, 0);
+
+        Calendar expected = Calendar.getInstance(tz);
+        expected.clear();
+        expected.set(2024, Calendar.JUNE, 24, 9, 0, 0);
+
+        long next = second.getNextIncludedTime(query.getTimeInMillis());
+        assertEquals(expected.getTimeInMillis(), next);
+        assertTrue(second.isTimeIncluded(next));
+    }
+
+    // Issue #601
+    @Test
+    void testDailyCalendarReturnsZeroWhenBaseCalendarExcludesEverything() {
+        WeeklyCalendar base = new WeeklyCalendar();
+        for (int day = Calendar.SUNDAY; day <= Calendar.SATURDAY; day++) {
+            base.setDayExcluded(day, true);
+        }
+        DailyCalendar daily = new DailyCalendar(base, "09:00", "10:00");
+        daily.setInvertTimeRange(true);
+
+        Calendar query = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        query.clear();
+        query.set(2024, Calendar.MARCH, 15, 12, 0, 0);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> assertEquals(0L, daily.getNextIncludedTime(query.getTimeInMillis())));
     }
 
     /**
