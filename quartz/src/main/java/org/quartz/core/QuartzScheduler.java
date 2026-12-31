@@ -75,7 +75,6 @@ import org.quartz.spi.JobFactory;
 import org.quartz.spi.OperableTrigger;
 import org.quartz.spi.SchedulerPlugin;
 import org.quartz.spi.SchedulerSignaler;
-import org.quartz.spi.ThreadExecutor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -212,8 +211,6 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
         }
 
         this.schedThread = new QuartzSchedulerThread(this, resources);
-        ThreadExecutor schedThreadExecutor = resources.getThreadExecutor();
-        schedThreadExecutor.execute(this.schedThread);
         if (idleWaitTime > 0) {
             this.schedThread.setIdleWaitTime(idleWaitTime);
         }
@@ -536,6 +533,7 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
             initialStart = new Date();
             this.resources.getJobStore().schedulerStarted();            
             startPlugins();
+            resources.getThreadExecutor().execute(schedThread);
         } else {
             resources.getJobStore().schedulerResumed();
         }
