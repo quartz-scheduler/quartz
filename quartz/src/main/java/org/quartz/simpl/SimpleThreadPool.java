@@ -554,7 +554,7 @@ public class SimpleThreadPool implements ThreadPool {
         public void run() {
             boolean ran = false;
             
-            while (run.get()) {
+            do {
                 try {
                     synchronized(lock) {
                         while (runnable == null && run.get()) {
@@ -598,7 +598,7 @@ public class SimpleThreadPool implements ThreadPool {
                     }
 
                 }
-            }
+            } while (run.get());
 
             //if (log.isDebugEnabled())
             try {
