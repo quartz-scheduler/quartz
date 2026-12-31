@@ -2825,6 +2825,14 @@ public abstract class JobStoreSupport implements JobStore, Constants {
                         continue;
                     }
                     
+                    // The job may have been deleted after the trigger was selected,
+                    // for example when another scheduler instance removes it concurrently.
+                    if (job == null) {
+                        log.warn("Job {} referenced by trigger '{}' no longer exists. Skipping trigger.",
+                                jobKey, triggerKey);
+                        continue; // next trigger
+                    }
+
                     if (job.isConcurrentExecutionDisallowed()) {
                         if (acquiredJobKeysForNoConcurrentExec.contains(jobKey)) {
                             continue; // next trigger

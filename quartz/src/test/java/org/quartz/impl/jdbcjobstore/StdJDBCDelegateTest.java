@@ -234,6 +234,32 @@ public class StdJDBCDelegateTest  {
 
     }
     @Test
+    void testSelectSimpleTriggerWithMissingExtendedPropsReturnsNull() throws JobPersistenceException, ClassNotFoundException, SQLException, IOException {
+        TriggerPersistenceDelegate persistenceDelegate = mock(TriggerPersistenceDelegate.class);
+        TriggerKey triggerKey = TriggerKey.triggerKey("testName", "testGroup");
+        NoRecordFoundException exception = new NoRecordFoundException(triggerKey, "TESTSCHED", "SELECT_SIMPLE_TRIGGER");
+        when(persistenceDelegate.loadExtendedTriggerProperties(any(Connection.class), any(TriggerKey.class))).thenThrow(exception);
+
+        StdJDBCDelegate jdbcDelegate = new TestStdJDBCDelegate(persistenceDelegate);
+        jdbcDelegate.initialize(LoggerFactory.getLogger(getClass()), "QRTZ_", "TESTSCHED", "INSTANCE", new SimpleClassLoadHelper(), false, "");
+
+        Connection conn = mock(Connection.class);
+        PreparedStatement preparedStatement = mock(PreparedStatement.class);
+        ResultSet resultSet = mock(ResultSet.class);
+
+        when(conn.prepareStatement(anyString())).thenReturn(preparedStatement);
+
+        when(preparedStatement.executeQuery()).thenReturn(resultSet);
+        // The base trigger row is still visible while its extended properties are missing.
+        when(resultSet.next()).thenReturn(true);
+        when(resultSet.getString(Constants.COL_TRIGGER_TYPE)).thenReturn(Constants.TTYPE_SIMPLE);
+
+        OperableTrigger trigger = jdbcDelegate.selectTrigger(conn, triggerKey);
+        assertNull(trigger);
+        verify(persistenceDelegate).loadExtendedTriggerProperties(any(Connection.class), any(TriggerKey.class));
+    }
+
+    @Test
     void testSelectSimpleTriggerWithDeleteBeforeSelectExtendedProps() throws JobPersistenceException, ClassNotFoundException, SQLException, IOException {
         TriggerPersistenceDelegate persistenceDelegate = mock(TriggerPersistenceDelegate.class);
         when(persistenceDelegate.loadExtendedTriggerProperties(any(Connection.class), any(TriggerKey.class))).thenThrow(new IllegalStateException());
