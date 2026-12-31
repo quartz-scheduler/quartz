@@ -17,11 +17,9 @@
  */
 package org.quartz.simpl;
 
-import java.beans.BeanInfo;
-import java.beans.IntrospectionException;
-import java.beans.Introspector;
-import java.beans.PropertyDescriptor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Locale;
 import java.util.Map;
 
@@ -80,14 +78,7 @@ public class PropertySettingJobFactory extends SimpleJobFactory {
     
     protected void setBeanProps(Object obj, JobDataMap data) throws SchedulerException {
 
-        BeanInfo bi = null;
-        try {
-            bi = Introspector.getBeanInfo(obj.getClass());
-        } catch (IntrospectionException e) {
-            handleError("Unable to introspect Job class.", e);
-        }
-        
-        PropertyDescriptor[] propDescs = bi.getPropertyDescriptors();
+        Method[] methods = obj.getClass().getMethods();
         
         // Get the wrapped entry set so don't have to incur overhead of wrapping for
         // dirty flag checking since this is read only access
@@ -97,7 +88,7 @@ public class PropertySettingJobFactory extends SimpleJobFactory {
             String c = name.substring(0, 1).toUpperCase(Locale.US);
             String methName = "set" + c + name.substring(1);
 
-            java.lang.reflect.Method setMeth = getSetMethod(methName, propDescs);
+            Method setMeth = getSetMethod(methName, methods);
 
             Class<?> paramType = null;
             Object o = null;
@@ -229,12 +220,13 @@ public class PropertySettingJobFactory extends SimpleJobFactory {
         }
     }
     
-    private java.lang.reflect.Method getSetMethod(String name,
-            PropertyDescriptor[] props) {
-        for (PropertyDescriptor prop : props) {
-            java.lang.reflect.Method wMeth = prop.getWriteMethod();
+    private Method getSetMethod(String name, Method[] methods) {
+        for (Method wMeth : methods) {
+            if (Modifier.isStatic(wMeth.getModifiers())) {
+                continue;
+            }
 
-            if (wMeth == null) {
+            if (wMeth.getReturnType() != void.class) {
                 continue;
             }
 
