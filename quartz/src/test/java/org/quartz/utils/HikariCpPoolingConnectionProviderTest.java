@@ -63,6 +63,7 @@ public class HikariCpPoolingConnectionProviderTest extends QuartzDerbyTestSuppor
         assertThat(ds.getUsername(), Matchers.is("quartz"));
         assertThat(ds.getPassword(), Matchers.is("quartz"));
         assertThat(ds.getMaximumPoolSize(), Matchers.is(5));
+        assertThat(ds.getIdleTimeout(), Matchers.is(60_000L));
 
         assertThat(ds.getTransactionIsolation(), Matchers.is("TRANSACTION_REPEATABLE_READ"));
         assertThat(ds.isReadOnly(), Matchers.is(false));
@@ -99,6 +100,7 @@ public class HikariCpPoolingConnectionProviderTest extends QuartzDerbyTestSuppor
         properties.put("org.quartz.dataSource.myDS.username","quartz");
         properties.put("org.quartz.dataSource.myDS.password","quartz");
         properties.put("org.quartz.dataSource.myDS.maxConnections","5");
+        properties.put("org.quartz.dataSource.myDS.discardIdleConnectionsSeconds","60");
 
         // Set extra properties
         properties.put("org.quartz.dataSource.myDS.transactionIsolation","TRANSACTION_REPEATABLE_READ");
