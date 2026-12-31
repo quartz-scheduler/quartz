@@ -54,6 +54,19 @@ import org.quartz.simpl.SimpleClassLoadHelper;
 public class StdJDBCDelegateTest  {
 
     @Test
+    void escapeLikeWildcardsEscapesBaseWildcardAndEscapeCharacters() {
+        StdJDBCDelegate delegate = new StdJDBCDelegate();
+        assertEquals("plain", delegate.escapeLikeWildcards("plain"));
+        assertEquals("a!!b!%c!_d", delegate.escapeLikeWildcards("a!b%c_d"));
+    }
+
+    @Test
+    void escapeLikeWildcardsEscapesSqlServerBracketWildcard() {
+        MSSQLDelegate delegate = new MSSQLDelegate();
+        assertEquals("a!!b!%c!_d![e]f", delegate.escapeLikeWildcards("a!b%c_d[e]f"));
+    }
+
+    @Test
     void testSerializeJobData() throws IOException, NoSuchDelegateException {
         StdJDBCDelegate delegate = new StdJDBCDelegate();
         delegate.initialize(LoggerFactory.getLogger(getClass()), "QRTZ_", "TESTSCHED", "INSTANCE", new SimpleClassLoadHelper(), false, "");
