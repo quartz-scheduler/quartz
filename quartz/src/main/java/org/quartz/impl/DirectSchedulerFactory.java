@@ -125,6 +125,8 @@ public class DirectSchedulerFactory implements SchedulerFactory {
 
     private boolean initialized = false;
 
+    private ClassLoadHelper classLoadHelper;
+
     private static final DirectSchedulerFactory instance = new DirectSchedulerFactory();
 
     private final Logger log = LoggerFactory.getLogger(getClass());
@@ -157,6 +159,28 @@ public class DirectSchedulerFactory implements SchedulerFactory {
 
     public static DirectSchedulerFactory getInstance() {
         return instance;
+    }
+
+    /**
+     * Set a custom {@link ClassLoadHelper} to use when initializing schedulers
+     * created by this factory. If no helper is set, each scheduler uses a new
+     * {@link CascadingClassLoadHelper}. The configured helper is initialized
+     * by {@code createScheduler} before it is used.
+     *
+     * @param classLoadHelper
+     *          the class load helper to use, or <code>null</code> to use the default
+     */
+    public void setClassLoadHelper(ClassLoadHelper classLoadHelper) {
+        this.classLoadHelper = classLoadHelper;
+    }
+
+    /**
+     * Get the custom {@link ClassLoadHelper} configured for this factory, if any.
+     *
+     * @return the configured class load helper, or <code>null</code> if the default is used
+     */
+    public ClassLoadHelper getClassLoadHelper() {
+        return classLoadHelper;
     }
 
     /**
@@ -551,7 +575,10 @@ public class DirectSchedulerFactory implements SchedulerFactory {
 
         QuartzScheduler qs = new QuartzScheduler(qrs, idleWaitTime, dbFailureRetryInterval);
 
-        ClassLoadHelper cch = new CascadingClassLoadHelper();
+        ClassLoadHelper cch = classLoadHelper;
+        if (cch == null) {
+            cch = new CascadingClassLoadHelper();
+        }
         cch.initialize();
 
         SchedulerDetailsSetter.setDetails(jobStore, schedulerName, schedulerInstanceId);
