@@ -42,6 +42,10 @@ public class AnnualCalendar extends BaseCalendar implements Calendar,
 
     private static final long serialVersionUID = 7346867105876610961L;
 
+    private static final int[] DAYS_IN_MONTH = {
+            31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+    };
+
     private ArrayList<java.util.Calendar> excludeDays = new ArrayList<>();
 
     // true, if excludeDays is sorted
@@ -239,7 +243,13 @@ public class AnnualCalendar extends BaseCalendar implements Calendar,
     public long getNextIncludedTime(long timeStamp) {
         // Call base calendar implementation first
         long baseTime = super.getNextIncludedTime(timeStamp);
-        if ((baseTime > 0) && (baseTime > timeStamp)) {
+        if (baseTime <= 0) {
+            return 0;
+        }
+        if (areAllDaysExcluded()) {
+            return 0;
+        }
+        if (baseTime > timeStamp) {
             timeStamp = baseTime;
         }
 
@@ -249,11 +259,41 @@ public class AnnualCalendar extends BaseCalendar implements Calendar,
             return timeStamp; // return the original value
         }
 
+        int startYear = day.get(java.util.Calendar.YEAR);
         while (isDayExcluded(day)) {
             day.add(java.util.Calendar.DATE, 1);
+            // All dates have been checked over a complete Gregorian leap-year cycle.
+            if (day.get(java.util.Calendar.YEAR) - startYear >= 400) {
+                return 0;
+            }
         }
 
         return day.getTime().getTime();
+    }
+
+    private boolean areAllDaysExcluded() {
+        if (excludeDays.size() < 365) {
+            return false;
+        }
+
+        boolean[][] excluded = new boolean[12][32];
+        for (java.util.Calendar excludedDay : excludeDays) {
+            int month = excludedDay.get(java.util.Calendar.MONTH);
+            int day = excludedDay.get(java.util.Calendar.DAY_OF_MONTH);
+            if (month >= 0 && month < 12 && day >= 1 && day <= DAYS_IN_MONTH[month]) {
+                excluded[month][day] = true;
+            }
+        }
+
+        for (int month = 0; month < 12; month++) {
+            for (int day = 1; day <= DAYS_IN_MONTH[month]; day++) {
+                if (!excluded[month][day]) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }
 

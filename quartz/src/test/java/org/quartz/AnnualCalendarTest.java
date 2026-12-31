@@ -16,6 +16,7 @@
  */
 package org.quartz;
 
+import java.time.Duration;
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -146,6 +147,59 @@ public class AnnualCalendarTest extends SerializationTestSupport {
     	annualCalendar.setDayExcluded((Calendar) day.clone(), true);
  
     	assertTrue(annualCalendar.isDayExcluded(day), "The day 1 February is expected to be excluded but it is not");
+    }
+
+    // Issue #549
+    @Test
+    void testGetNextIncludedTimeReturnsZeroWhenAllDaysExcluded() {
+        AnnualCalendar annualCalendar = new AnnualCalendar();
+        annualCalendar.setTimeZone(EST_TIME_ZONE);
+        Calendar day = Calendar.getInstance(EST_TIME_ZONE, Locale.US);
+        day.clear();
+        for (int month = Calendar.JANUARY; month <= Calendar.DECEMBER; month++) {
+            day.set(2023, month, 1, 12, 0, 0);
+            int maxDay = day.getActualMaximum(Calendar.DAY_OF_MONTH);
+            for (int dayOfMonth = 1; dayOfMonth <= maxDay; dayOfMonth++) {
+                day.set(Calendar.DAY_OF_MONTH, dayOfMonth);
+                annualCalendar.setDayExcluded((Calendar) day.clone(), true);
+            }
+        }
+
+        Calendar query = Calendar.getInstance(EST_TIME_ZONE, Locale.US);
+        query.clear();
+        query.set(2023, Calendar.JUNE, 15, 13, 0, 0);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> assertEquals(0L, annualCalendar.getNextIncludedTime(query.getTimeInMillis())));
+    }
+
+    // Issue #549
+    @Test
+    void testGetNextIncludedTimeFindsRemainingDayAfterFullYearSearch() {
+        AnnualCalendar annualCalendar = new AnnualCalendar();
+        annualCalendar.setTimeZone(EST_TIME_ZONE);
+        Calendar day = Calendar.getInstance(EST_TIME_ZONE, Locale.US);
+        day.clear();
+        for (int month = Calendar.JANUARY; month <= Calendar.DECEMBER; month++) {
+            day.set(2024, month, 1, 12, 0, 0);
+            int maxDay = day.getActualMaximum(Calendar.DAY_OF_MONTH);
+            for (int dayOfMonth = 1; dayOfMonth <= maxDay; dayOfMonth++) {
+                day.set(Calendar.DAY_OF_MONTH, dayOfMonth);
+                if (month != Calendar.DECEMBER || dayOfMonth != 31) {
+                    annualCalendar.setDayExcluded((Calendar) day.clone(), true);
+                }
+            }
+        }
+
+        Calendar query = Calendar.getInstance(EST_TIME_ZONE, Locale.US);
+        query.clear();
+        query.set(2023, Calendar.JANUARY, 1, 13, 0, 0);
+
+        Calendar expected = Calendar.getInstance(EST_TIME_ZONE, Locale.US);
+        expected.clear();
+        expected.set(2023, Calendar.DECEMBER, 31, 0, 0, 0);
+
+        assertEquals(expected.getTimeInMillis(), annualCalendar.getNextIncludedTime(query.getTimeInMillis()));
     }
 
     /**
