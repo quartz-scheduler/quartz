@@ -3,6 +3,7 @@ package org.quartz.impl.calendar;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.StringTokenizer;
 import java.util.TimeZone;
 
@@ -36,6 +37,7 @@ public class DailyCalendar extends BaseCalendar {
     private static final String invalidTimeRange = "Invalid time range: ";
     private static final String separator = " - ";
     private static final long oneMillis = 1;
+    private static final long dayMillis = 24L * 60 * 60 * 1000;
     private static final String colon = ":";
 
     private int rangeStartingHourOfDay;
@@ -497,6 +499,10 @@ public class DailyCalendar extends BaseCalendar {
      */
     @Override
     public long getNextIncludedTime(long timeInMillis) {
+        if (!hasTimeOfDayOverlap()) {
+            return 0;
+        }
+
         long nextIncludedTime = timeInMillis + oneMillis;
         
         while (!isTimeIncluded(nextIncludedTime)) {
@@ -517,8 +523,13 @@ public class DailyCalendar extends BaseCalendar {
                             oneMillis;
                 } else if ((getBaseCalendar() != null) && 
                         (!getBaseCalendar().isTimeIncluded(nextIncludedTime))){
-                    nextIncludedTime = 
+                    long baseNextIncludedTime =
                         getBaseCalendar().getNextIncludedTime(nextIncludedTime);
+                    if (baseNextIncludedTime <= 0) {
+                        return 0;
+                    }
+                    nextIncludedTime = baseNextIncludedTime > nextIncludedTime
+                        ? baseNextIncludedTime : nextIncludedTime + oneMillis;
                 } else {
                     nextIncludedTime++;
                 }
@@ -540,8 +551,13 @@ public class DailyCalendar extends BaseCalendar {
                     nextIncludedTime += 1L;
                 } else if ((getBaseCalendar() != null) && 
                         (!getBaseCalendar().isTimeIncluded(nextIncludedTime))){
-                    nextIncludedTime = 
+                    long baseNextIncludedTime =
                         getBaseCalendar().getNextIncludedTime(nextIncludedTime);
+                    if (baseNextIncludedTime <= 0) {
+                        return 0;
+                    }
+                    nextIncludedTime = baseNextIncludedTime > nextIncludedTime
+                        ? baseNextIncludedTime : nextIncludedTime + oneMillis;
                 } else {
                     nextIncludedTime++;
                 }
@@ -549,6 +565,76 @@ public class DailyCalendar extends BaseCalendar {
         }
         
         return nextIncludedTime;
+    }
+
+    /**
+     * Returns false when the time ranges of all {@link DailyCalendar} instances
+     * in the base-calendar chain have no common time of day. Such a chain can
+     * never include any instant, so searching for the next included time would
+     * otherwise continue forever.
+     */
+    private boolean hasTimeOfDayOverlap() {
+        TimeZone timeZone = getTimeZone() == null
+                ? TimeZone.getDefault() : getTimeZone();
+        List<long[]> ranges = new ArrayList<>();
+        ranges.add(new long[] { 0L, dayMillis - 1 });
+
+        org.quartz.Calendar current = this;
+        while (current instanceof DailyCalendar) {
+            DailyCalendar daily = (DailyCalendar) current;
+            TimeZone dailyTimeZone = daily.getTimeZone() == null
+                    ? TimeZone.getDefault() : daily.getTimeZone();
+            if (!timeZone.getID().equals(dailyTimeZone.getID())) {
+                // Different time zones can make identical local ranges overlap
+                // at different offsets, so leave this case to the normal search.
+                return true;
+            }
+
+            long rangeStart = timeOfDayInMillis(
+                    daily.rangeStartingHourOfDay,
+                    daily.rangeStartingMinute,
+                    daily.rangeStartingSecond,
+                    daily.rangeStartingMillis);
+            long rangeEnd = timeOfDayInMillis(
+                    daily.rangeEndingHourOfDay,
+                    daily.rangeEndingMinute,
+                    daily.rangeEndingSecond,
+                    daily.rangeEndingMillis);
+
+            if (daily.invertTimeRange) {
+                ranges = intersectTimeRanges(ranges, rangeStart, rangeEnd);
+            } else {
+                List<long[]> nonInvertedRanges = intersectTimeRanges(ranges, 0L, rangeStart - 1);
+                nonInvertedRanges.addAll(intersectTimeRanges(ranges, rangeEnd + 1, dayMillis - 1));
+                ranges = nonInvertedRanges;
+            }
+
+            if (ranges.isEmpty()) {
+                return false;
+            }
+            current = daily.getBaseCalendar();
+        }
+
+        return !ranges.isEmpty();
+    }
+
+    private static long timeOfDayInMillis(int hourOfDay, int minute, int second, int millis) {
+        return ((hourOfDay * 60L + minute) * 60L + second) * 1000L + millis;
+    }
+
+    private static List<long[]> intersectTimeRanges(List<long[]> ranges, long start, long end) {
+        List<long[]> result = new ArrayList<>();
+        if (start > end) {
+            return result;
+        }
+        for (long[] range : ranges) {
+            long intersectionStart = Math.max(range[0], start);
+            long intersectionEnd = Math.min(range[1], end);
+            if (intersectionStart <= intersectionEnd) {
+                result.add(new long[] { intersectionStart, intersectionEnd });
+            }
+        }
+        return result;
     }
 
     /**
