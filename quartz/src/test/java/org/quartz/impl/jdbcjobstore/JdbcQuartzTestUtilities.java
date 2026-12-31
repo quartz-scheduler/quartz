@@ -31,8 +31,21 @@ import java.util.Map;
 
 import org.quartz.utils.ConnectionProvider;
 import org.quartz.utils.DBConnectionManager;
+import org.testcontainers.jdbc.ContainerDatabaseDriver;
 
 public final class JdbcQuartzTestUtilities {
+
+    private static final String TESTCONTAINERS_DAEMON_OPTION = "?TC_DAEMON=true";
+
+    static {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                ContainerDatabaseDriver.killContainers();
+            } catch (Exception ignored) {
+                // Best-effort cleanup during JVM shutdown.
+            }
+        }, "QuartzTestcontainersShutdown"));
+    }
 
     public enum DatabaseType {
         DERBY("org/quartz/impl/jdbcjobstore/tables_derby.sql", StdJDBCDelegate.class.getName()),
@@ -101,15 +114,18 @@ public final class JdbcQuartzTestUtilities {
                 // Not "latest": SQL Server 2025 intermittently crashes at container startup
                 // (fatal error in lsasrv.dll), which fails random MSSQL tests.
                 DBConnectionManager.getInstance().addConnectionProvider(name,
-                        new TestContainerEmbeddedConnectionProvider("jdbc:tc:sqlserver:2022-latest:///" + name));
+                        new TestContainerEmbeddedConnectionProvider(
+                                "jdbc:tc:sqlserver:2022-latest:///" + name + TESTCONTAINERS_DAEMON_OPTION));
                 break;
             case MARIADB:
                 DBConnectionManager.getInstance().addConnectionProvider(name,
-                        new TestContainerEmbeddedConnectionProvider("jdbc:tc:mariadb:latest:///" + name));
+                        new TestContainerEmbeddedConnectionProvider(
+                                "jdbc:tc:mariadb:latest:///" + name + TESTCONTAINERS_DAEMON_OPTION));
                 break;
             case POSTGRES:
                 DBConnectionManager.getInstance().addConnectionProvider(name,
-                        new TestContainerEmbeddedConnectionProvider("jdbc:tc:postgresql:latest:///" + name));
+                        new TestContainerEmbeddedConnectionProvider(
+                                "jdbc:tc:postgresql:latest:///" + name + TESTCONTAINERS_DAEMON_OPTION));
                 break;
             default:
                 throw new AssertionError("Unsupported database type: " + databaseType);
@@ -226,7 +242,8 @@ public final class JdbcQuartzTestUtilities {
         }
 
         public void shutdown() throws SQLException {
-            // last connection closed shutdown testcontainer container
+            // Daemon mode keeps the container cached for reuse by subsequent tests
+            // using the same JDBC URL; the JVM shutdown hook stops it.
             if (!conn.isClosed()) {
                 conn.close();
             }
