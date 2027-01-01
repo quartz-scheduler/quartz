@@ -71,6 +71,8 @@ public class QuartzSchedulerResources {
 
     private ObjectInputFilter rmiObjectInputFilter;
 
+    private AllowedJobClasses allowedJobClasses;
+
     private String rmiCreateRegistryStrategy = CREATE_REGISTRY_NEVER;
 
     private ThreadPool threadPool;
@@ -273,6 +275,26 @@ public class QuartzSchedulerResources {
      */
     public void setRMIObjectInputFilter(ObjectInputFilter filter) {
         this.rmiObjectInputFilter = filter;
+    }
+
+    /**
+     * <p>
+     * Get the job classes that the scheduler may store and run, or
+     * <code>null</code> if they are not limited.
+     * </p>
+     */
+    public AllowedJobClasses getAllowedJobClasses() {
+        return allowedJobClasses;
+    }
+
+    /**
+     * <p>
+     * Set the job classes that the scheduler may store and run.
+     * <code>null</code>, the default, means that they are not limited.
+     * </p>
+     */
+    public void setAllowedJobClasses(AllowedJobClasses allowedJobClasses) {
+        this.allowedJobClasses = allowedJobClasses;
     }
     
     /**
