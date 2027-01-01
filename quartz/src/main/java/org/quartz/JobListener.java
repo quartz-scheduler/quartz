@@ -63,6 +63,11 @@ public interface JobListener {
      * by a <code>{@link TriggerListener}</code>.
      * </p>
      * 
+     * <p>
+     * If this method throws an exception, the Job is not executed for this
+     * firing of the <code>Trigger</code>.
+     * </p>
+     * 
      * @see #jobExecutionVetoed(JobExecutionContext)
      */
     void jobToBeExecuted(JobExecutionContext context);
@@ -85,6 +90,11 @@ public interface JobListener {
      * Called by the <code>{@link Scheduler}</code> after a <code>{@link org.quartz.JobDetail}</code>
      * has been executed, and be for the associated <code>Trigger</code>'s
      * <code>triggered(xx)</code> method has been called.
+     * </p>
+     * 
+     * <p>
+     * An exception thrown by this method is reported to the
+     * <code>{@link SchedulerListener}</code>s and otherwise ignored.
      * </p>
      */
     void jobWasExecuted(JobExecutionContext context,

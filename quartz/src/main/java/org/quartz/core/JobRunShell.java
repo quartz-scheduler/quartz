@@ -172,6 +172,7 @@ public class JobRunShell extends SchedulerListenerSupport implements Runnable {
                 // notify job & trigger listeners...
                 try {
                     if (!notifyListenersBeginning(jec)) {
+                        completeWithoutExecution(trigger, jobDetail);
                         break;
                     }
                 } catch(VetoedException ve) {
@@ -219,9 +220,7 @@ public class JobRunShell extends SchedulerListenerSupport implements Runnable {
                 jec.setJobRunTime(endTime - startTime);
 
                 // notify all job listeners
-                if (!notifyJobListenersComplete(jec, jobExEx)) {
-                    break;
-                }
+                notifyJobListenersComplete(jec, jobExEx);
 
                 CompletedExecutionInstruction instCode = CompletedExecutionInstruction.NOOP;
 
@@ -238,9 +237,7 @@ public class JobRunShell extends SchedulerListenerSupport implements Runnable {
                 }
 
                 // notify all trigger listeners
-                if (!notifyTriggerListenersComplete(jec, instCode)) {
-                    break;
-                }
+                notifyTriggerListenersComplete(jec, instCode);
 
                 // update job/trigger or re-execute job
                 if (instCode == CompletedExecutionInstruction.RE_EXECUTE_JOB) {
@@ -283,6 +280,28 @@ public class JobRunShell extends SchedulerListenerSupport implements Runnable {
     public void passivate() {
         jec = null;
         qs = null;
+    }
+
+    /**
+     * Releases the trigger and job in the job store when a listener failed
+     * before the job was executed. As with a veto, the job is not executed,
+     * but it must not stay blocked.
+     */
+    private void completeWithoutExecution(OperableTrigger trigger, JobDetail jobDetail) {
+        try {
+            complete(false);
+        } catch (SchedulerException se) {
+            qs.notifySchedulerListenersError("Error executing Job ("
+                    + jobDetail.getKey()
+                    + ": couldn't finalize execution.", se);
+        }
+
+        CompletedExecutionInstruction instCode = trigger.executionComplete(jec, null);
+        qs.notifyJobStoreJobVetoed(trigger, jobDetail, instCode);
+
+        if (trigger.getNextFireTime() == null) {
+            qs.notifySchedulerListenersFinalized(trigger);
+        }
     }
 
     private boolean notifyListenersBeginning(JobExecutionContext jobExCtx) throws VetoedException {
@@ -333,7 +352,7 @@ public class JobRunShell extends SchedulerListenerSupport implements Runnable {
         return true;
     }
 
-    private boolean notifyJobListenersComplete(JobExecutionContext jobExCtx, JobExecutionException jobExEx) {
+    private void notifyJobListenersComplete(JobExecutionContext jobExCtx, JobExecutionException jobExEx) {
         try {
             qs.notifyJobListenersWasExecuted(jobExCtx, jobExEx);
         } catch (SchedulerException se) {
@@ -342,14 +361,10 @@ public class JobRunShell extends SchedulerListenerSupport implements Runnable {
                             + "(error will be ignored). trigger= "
                             + jobExCtx.getTrigger().getKey() + " job= "
                             + jobExCtx.getJobDetail().getKey(), se);
-
-            return false;
         }
-
-        return true;
     }
 
-    private boolean notifyTriggerListenersComplete(JobExecutionContext jobExCtx, CompletedExecutionInstruction instCode) {
+    private void notifyTriggerListenersComplete(JobExecutionContext jobExCtx, CompletedExecutionInstruction instCode) {
         try {
             qs.notifyTriggerListenersComplete(jobExCtx, instCode);
 
@@ -359,14 +374,10 @@ public class JobRunShell extends SchedulerListenerSupport implements Runnable {
                             + "(error will be ignored). trigger= "
                             + jobExCtx.getTrigger().getKey() + " job= "
                             + jobExCtx.getJobDetail().getKey(), se);
-
-            return false;
         }
         if (jobExCtx.getTrigger().getNextFireTime() == null) {
             qs.notifySchedulerListenersFinalized(jobExCtx.getTrigger());
         }
-
-        return true;
     }
 
     static class VetoedException extends Exception {
