@@ -192,6 +192,7 @@ public class QuartzSchedulerMBeanImpl extends StandardMBean implements
         try {
             JobDetail jobDetail = JobDetailSupport.newJobDetail(jobDetailInfo);
             OperableTrigger trigger = TriggerSupport.newTrigger(triggerInfo);
+            scheduler.validateJobClass(jobDetail);
             scheduler.deleteJob(jobDetail.getKey());
             scheduler.scheduleJob(jobDetail, trigger);
         } catch (ParseException pe) {
@@ -251,6 +252,7 @@ public class QuartzSchedulerMBeanImpl extends StandardMBean implements
                 at.setStartTime(new Date());
             }
             
+            scheduler.validateJobClass(jobDetail);
             scheduler.deleteJob(jobDetail.getKey());
             scheduler.scheduleJob(jobDetail, trigger);
         } catch (Exception e) {

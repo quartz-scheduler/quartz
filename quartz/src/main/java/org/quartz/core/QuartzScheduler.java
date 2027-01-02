@@ -762,6 +762,21 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
     }
 
     /**
+     * Check the class of the given job against the allowed job classes, if the
+     * scheduler is configured with any.
+     *
+     * @throws SchedulerException
+     *           if the class is not allowed.
+     */
+    void validateJobClass(JobDetail jobDetail) throws SchedulerException {
+        AllowedJobClasses allowed = resources.getAllowedJobClasses();
+        if (allowed != null && !allowed.isAllowed(jobDetail.getJobClass())) {
+            throw new SchedulerException("The class '" + jobDetail.getJobClass().getName() + "' of job '"
+                    + jobDetail.getKey() + "' is not one of the allowed job classes of this scheduler.");
+        }
+    }
+
+    /**
      * <p>
      * Return a list of <code>JobExecutionContext</code> objects that
      * represent all currently executing Jobs in this Scheduler instance.
@@ -823,6 +838,8 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
         if (jobDetail.getJobClass() == null) {
             throw new SchedulerException("Job's class cannot be null");
         }
+
+        validateJobClass(jobDetail);
         
         OperableTrigger trig = (OperableTrigger)trigger;
 
@@ -929,6 +946,8 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
                     "Jobs added with no trigger must be durable.");
         }
 
+        validateJobClass(jobDetail);
+
         resources.getJobStore().storeJob(jobDetail, replace);
         notifySchedulerThread(0L);
         notifySchedulerListenersJobAdded(jobDetail);
@@ -995,6 +1014,7 @@ public class QuartzScheduler implements RemotableQuartzScheduler {
             JobDetail job = e.getKey();
             if(job == null) // there can be one of these (for adding a bulk set of triggers for preexisting jobs)
                 continue;
+            validateJobClass(job);
             Set<? extends Trigger> triggers = e.getValue();
             if(triggers == null) // this is possible because the job may be durable, and not yet be having triggers
                 continue;

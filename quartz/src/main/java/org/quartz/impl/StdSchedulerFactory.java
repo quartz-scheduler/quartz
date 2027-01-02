@@ -24,6 +24,7 @@ import org.quartz.SchedulerConfigException;
 import org.quartz.SchedulerException;
 import org.quartz.SchedulerFactory;
 import org.quartz.TriggerListener;
+import org.quartz.core.AllowedJobClasses;
 import org.quartz.core.JobRunShellFactory;
 import org.quartz.core.QuartzScheduler;
 import org.quartz.core.QuartzSchedulerResources;
@@ -173,6 +174,8 @@ public class StdSchedulerFactory implements SchedulerFactory {
     public static final String PROP_SCHED_RMI_BIND_NAME = "org.quartz.scheduler.rmi.bindName";
 
     public static final String PROP_SCHED_RMI_OBJECT_INPUT_FILTER = "org.quartz.scheduler.rmi.objectInputFilter";
+
+    public static final String PROP_SCHED_ALLOWED_JOB_CLASSES = "org.quartz.scheduler.allowedJobClasses";
 
     public static final String PROP_SCHED_WRAP_JOB_IN_USER_TX = "org.quartz.scheduler.wrapJobExecutionInUserTransaction";
 
@@ -721,6 +724,16 @@ public class StdSchedulerFactory implements SchedulerFactory {
                 QuartzSchedulerResources.CREATE_REGISTRY_NEVER);
         String rmiBindName = cfg.getStringProperty(PROP_SCHED_RMI_BIND_NAME);
         String rmiObjectInputFilter = cfg.getStringProperty(PROP_SCHED_RMI_OBJECT_INPUT_FILTER);
+
+        AllowedJobClasses allowedJobClasses = null;
+        String allowedJobClassesList = cfg.getStringProperty(PROP_SCHED_ALLOWED_JOB_CLASSES);
+        if (allowedJobClassesList != null) {
+            try {
+                allowedJobClasses = new AllowedJobClasses(allowedJobClassesList);
+            } catch (IllegalArgumentException e) {
+                throw new SchedulerConfigException("Invalid value of " + PROP_SCHED_ALLOWED_JOB_CLASSES + ".", e);
+            }
+        }
 
         if (jmxProxy && rmiProxy) {
             throw new SchedulerConfigException("Cannot proxy both RMI and JMX.");
@@ -1306,6 +1319,7 @@ public class StdSchedulerFactory implements SchedulerFactory {
             rsrcs.setInterruptJobsOnShutdownWithWait(interruptJobsOnShutdownWithWait);
             rsrcs.setJMXExport(jmxExport);
             rsrcs.setJMXObjectName(jmxObjectName);
+            rsrcs.setAllowedJobClasses(allowedJobClasses);
             String timeBrokerClassName = cfg.getStringProperty(
                     TIMEBROKER_CLASS,
                     SIMPLE_TIMEBROKER_CLASS);
